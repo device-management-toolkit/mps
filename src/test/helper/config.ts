@@ -71,6 +71,7 @@ export const config: configType = {
   consul_port: '8500',
   consul_key_prefix: 'MPS',
   cira_last_seen: true,
+  power_state_cache_enabled: false,
   timeout_ms_default: '10000',
   cira_window_size: 81920
 }

@@ -106,6 +106,7 @@ export enum messages {
   MPS_KEEPALIVE_REQUEST = 'MPS: KEEPALIVE_REQUEST',
   MPS_UNKNOWN_CIRA_COMMAND = 'MPS: Unknown CIRA command',
   MPS_DEVICE_NOT_ALLOWED = 'MPS: Device is not allowed to connect',
+  MPS_DEVICE_LOOKUP_FAILED = 'MPS: Failed to look up the connecting device',
   MPS_SEND_KEEPALIVE_OPTIONS_REQUEST = 'MPS: SendKeepaliveOptionsRequest',
   MPS_SEND_KEEPALIVE_REPLY = 'MPS: SendKeepAliveReply',
   MPS_SEND_SERVICE_ACCEPT = 'MPS: SendServiceAccept',

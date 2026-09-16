@@ -85,8 +85,15 @@ export class MPSServer {
   }
 
   onAPFProtocolVersion = async (socket: CIRASocket): Promise<void> => {
-    // Check if the device exits in db
-    if ((await this.db.devices.getById(socket.tag.SystemId)) != null) {
+    // Check if the device exits in db. A failed lookup must not escape this event handler:
+    // an unhandled rejection here takes the whole server down, so the device is turned away instead.
+    let device: Device = null
+    try {
+      device = await this.db.devices.getById(socket.tag.SystemId)
+    } catch (e) {
+      logger.error(`${messages.MPS_DEVICE_LOOKUP_FAILED} : ${socket.tag.SystemId}`, e)
+    }
+    if (device != null) {
       socket.tag.nodeid = socket.tag.SystemId
       // if (socket.tag.certauth) { // is this even used?
       //   devices[socket.tag.nodeid] = socket
