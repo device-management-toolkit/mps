@@ -80,8 +80,5 @@
   },
   "optionalDependencies": {
     "fsevents": "^2.3.3"
-  },
-  "overrides": {
-    "qs": "^6.17.0"
   }
 }
