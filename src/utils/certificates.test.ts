@@ -184,7 +184,7 @@ describe('generateCertificates', () => {
     )
   })
 
-  it('should generate the leaf at the 2048-bit default when no key size is configured', () => {
+  it('should generate the leaf at the 4096-bit default when no key size is configured', () => {
     const configDefault = {
       common_name: 'test',
       country: 'US',
@@ -204,7 +204,7 @@ describe('generateCertificates', () => {
       'US',
       'TestOrg',
       null,
-      2048
+      4096
     )
     // the root is always generated strong (3072), independent of the leaf default
     expect(generateRootCertificateSpy).toHaveBeenCalledWith(true, 'MPSRoot', null, null, true)
