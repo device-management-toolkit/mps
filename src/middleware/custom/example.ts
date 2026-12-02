@@ -24,6 +24,15 @@ export default (req, res, next): any => {
   //     res.send(401).end()
   //   }
 
+  // To prefix every log line for this request with a trace ID (and tenant), wrap next() in a log context.
+  // Validate caller-supplied IDs, since they are written into log lines:
+  // At the top of the file: import { randomUUID } from 'node:crypto'
+  //                         import { logContext } from '../../logging/index.js'
+  // const header = req.headers['x-request-id']
+  // const traceId = typeof header === 'string' && /^[\w.:-]{1,128}$/.test(header) ? header : randomUUID()
+  // logContext.run({ traceId, tenantId: req.tenantId }, next)
+  // return
+
   // ensure next is called when appropriate, or return an error code using res
   next()
 }

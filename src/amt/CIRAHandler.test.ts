@@ -13,6 +13,8 @@ import { CIRAHandler } from './CIRAHandler.js'
 import { HttpHandler } from './HttpHandler.js'
 import { Environment } from '../utils/Environment.js'
 import { config } from '../test/helper/config.js'
+import { logContext } from '../logging/logContext.js'
+import Bottleneck from 'bottleneck'
 Environment.Config = config
 
 describe('CIRA Handler', () => {
@@ -177,5 +179,28 @@ describe('CIRA Handler', () => {
     const channel = ciraHandler.SetupCiraChannel(socket, 16692)
     expect(sendChannelSpy).toHaveBeenCalledTimes(1)
     expect(channel.state).toEqual(1)
+  })
+})
+
+describe('CIRAHandler log context', () => {
+  it('runs each queued request in its own caller context on a shared limiter', async () => {
+    const shared = new Bottleneck({ maxConcurrent: 1 })
+    const seen: Record<string, string> = {}
+    const sendIn = async (id: string): Promise<void> => {
+      const handler = new CIRAHandler(null, 'admin', 'P@ssw0rd', shared)
+      handler.ExecRequest = vi.fn(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        seen[id] = logContext.getStore()?.traceId
+      })
+      await logContext.run({ traceId: id }, async () => await handler.Send(null, '<xml/>'))
+    }
+    await Promise.all(
+      [
+        'A',
+        'B',
+        'C'
+      ].map(sendIn)
+    )
+    expect(seen).toEqual({ A: 'A', B: 'B', C: 'C' })
   })
 })

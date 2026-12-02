@@ -5,3 +5,4 @@
 
 export { logger } from './logger.js'
 export { messages } from './messages.js'
+export { logContext, type LogContext } from './logContext.js'

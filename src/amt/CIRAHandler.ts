@@ -12,6 +12,7 @@ import { type Common } from '@device-management-toolkit/wsman-messages'
 import { CIRAChannel } from './CIRAChannel.js'
 import { parseBody } from '../utils/parseWSManResponseBody.js'
 import Bottleneck from 'bottleneck'
+import { AsyncResource } from 'node:async_hooks'
 
 export interface PendingRequests {
   xml?: string
@@ -94,7 +95,8 @@ export class CIRAHandler {
 
   async Send(socket: CIRASocket, rawXml: string): Promise<any> {
     this.socket = socket
-    return await this.limiter.schedule(async () => await this.ExecRequest(rawXml))
+    // Bind so a limiter shared across requests runs the job in this caller's log context.
+    return await this.limiter.schedule(AsyncResource.bind(async () => await this.ExecRequest(rawXml)))
   }
 
   async ExecRequest(xml: string): Promise<any> {
