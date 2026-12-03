@@ -44,7 +44,8 @@ describe('MPS Server', function () {
       clearInstanceStatus: async () => true,
       delete: async (guid) => true,
       insert: async (device) => device,
-      update: async () => testDevice
+      update: async () => testDevice,
+      updatePowerState: async () => true
     }
 
     db = {
@@ -132,6 +133,14 @@ describe('MPS Server', function () {
     const endSpy = vi.spyOn(socket, 'end')
     await mps.onAPFProtocolVersion(socket)
     expect(deviceSpy).toHaveBeenCalledWith('123')
+    expect(endSpy).toHaveBeenCalled()
+  })
+  it('should turn the device away instead of throwing when the device lookup fails', async () => {
+    deviceSpy = vi.spyOn(devicesMock, 'getById').mockRejectedValue(new Error('db is down'))
+    const errorSpy = vi.spyOn(logger, 'error')
+    const endSpy = vi.spyOn(socket, 'end')
+    await expect(mps.onAPFProtocolVersion(socket)).resolves.toBeUndefined()
+    expect(errorSpy).toHaveBeenCalled()
     expect(endSpy).toHaveBeenCalled()
   })
   it('should verify user auth when valid', async () => {

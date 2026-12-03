@@ -177,6 +177,30 @@ describe('Index', () => {
       ['TRUE', true],
       [false, false],
       ['false', false],
+      ['FALSE', false],
+      [undefined, false]
+    ])('should read power_state_cache_enabled %s as %s', (value, expected) => {
+      config.power_state_cache_enabled = value
+      const result = indexFile.loadConfig(config)
+      expect(result.power_state_cache_enabled).toBe(expected)
+    })
+
+    it.each([
+      'yes',
+      1,
+      ''
+    ])('should use default false for invalid power_state_cache_enabled %s', (value) => {
+      config.power_state_cache_enabled = value
+      const result = indexFile.loadConfig(config)
+      expect(result.power_state_cache_enabled).toBe(false)
+    })
+
+    it.each([
+      [true, true],
+      ['true', true],
+      ['TRUE', true],
+      [false, false],
+      ['false', false],
       [undefined, false]
     ])('should read mps_tls_config.mps_cert_reissue_enabled %s as %s', (value, expected) => {
       config.mps_tls_config = { mps_cert_reissue_enabled: value }

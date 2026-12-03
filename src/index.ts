@@ -133,6 +133,17 @@ export function loadConfig(config: any): configType {
     config.cira_window_size = windowsize
   }
 
+  // power_state_cache_enabled check: only true (or "true" in any case, from an env var) enables the power state cache
+  const cacheEnabled = config.power_state_cache_enabled
+  if (cacheEnabled === true || String(cacheEnabled).toLowerCase() === 'true') {
+    config.power_state_cache_enabled = true
+  } else {
+    if (cacheEnabled != null && cacheEnabled !== false && String(cacheEnabled).toLowerCase() !== 'false') {
+      logger.warn(`Invalid power_state_cache_enabled "${cacheEnabled}", using default false`)
+    }
+    config.power_state_cache_enabled = false
+  }
+
   // Ensure mps_tls_config exists
   if (!config.mps_tls_config) {
     config.mps_tls_config = {}
