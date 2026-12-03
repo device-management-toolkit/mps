@@ -1,6 +1,6 @@
 {
   "name": "@open-amt-cloud-toolkit/mps",
-  "version": "2.37.1",
+  "version": "2.37.2",
   "description": "Containerized MPS service for executing Intel&reg; AMT features",
   "homepage": "https://github.com/device-management-toolkit/mps",
   "contributors": [
@@ -55,7 +55,7 @@
     "pg": "^8.23.1",
     "rc": "^1.2.8",
     "winston": "^3.19.0",
-    "ws": "^8.23.0",
+    "ws": "^8.23.1",
     "xml2js": "^0.6.2"
   },
   "devDependencies": {
@@ -80,8 +80,5 @@
   },
   "optionalDependencies": {
     "fsevents": "^2.3.3"
-  },
-  "overrides": {
-    "qs": "^6.17.0"
   }
 }

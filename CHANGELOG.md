@@ -1,3 +1,10 @@
+## [2.37.2](https://github.com/device-management-toolkit/mps/compare/v2.37.1...v2.37.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* **cira:** restore the 2048-bit default MPS leaf key size ([#2782](https://github.com/device-management-toolkit/mps/issues/2782)) ([bde0512](https://github.com/device-management-toolkit/mps/commit/bde0512a5c11fc9653a9084636a6cdaab6768570))
+
 ## [2.37.1](https://github.com/device-management-toolkit/mps/compare/v2.37.0...v2.37.1) (2026-11-30)
 
 # [2.37.0](https://github.com/device-management-toolkit/mps/compare/v2.36.1...v2.37.0) (2026-11-16)

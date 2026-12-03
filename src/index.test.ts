@@ -153,22 +153,22 @@ describe('Index', () => {
       expect(result.mps_tls_config.mps_cert_key_size).toEqual(4096)
     })
 
-    it('should use default 4096 for invalid mps_tls_config.mps_cert_key_size', () => {
+    it('should use default 2048 for invalid mps_tls_config.mps_cert_key_size', () => {
       config.mps_tls_config = { mps_cert_key_size: 1024 }
       const result = indexFile.loadConfig(config)
-      expect(result.mps_tls_config.mps_cert_key_size).toEqual(4096)
+      expect(result.mps_tls_config.mps_cert_key_size).toEqual(2048)
     })
 
-    it('should use default 4096 for an empty mps_tls_config.mps_cert_key_size', () => {
+    it('should use default 2048 for an empty mps_tls_config.mps_cert_key_size', () => {
       config.mps_tls_config = { mps_cert_key_size: '' }
       const result = indexFile.loadConfig(config)
-      expect(result.mps_tls_config.mps_cert_key_size).toEqual(4096)
+      expect(result.mps_tls_config.mps_cert_key_size).toEqual(2048)
     })
 
-    it('should use default 4096 when mps_tls_config.mps_cert_key_size is not provided', () => {
+    it('should use default 2048 when mps_tls_config.mps_cert_key_size is not provided', () => {
       config.mps_tls_config = {}
       const result = indexFile.loadConfig(config)
-      expect(result.mps_tls_config.mps_cert_key_size).toEqual(4096)
+      expect(result.mps_tls_config.mps_cert_key_size).toEqual(2048)
     })
 
     it.each([
