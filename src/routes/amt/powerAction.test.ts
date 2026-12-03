@@ -13,6 +13,8 @@ import { createSpyObj } from '../../test/helper/vitest.js'
 import { ErrorResponse } from '../../utils/amtHelper.js'
 import { MqttProvider } from '../../utils/MqttProvider.js'
 import { powerAction } from './powerAction.js'
+import { Environment } from '../../utils/Environment.js'
+import { config } from '../../test/helper/config.js'
 
 describe('Power Capabilities', () => {
   let req: Express.Request
@@ -29,6 +31,7 @@ describe('Power Capabilities', () => {
   let device: DeviceAction
 
   beforeEach(() => {
+    Environment.Config = { ...config, power_state_cache_enabled: true }
     const handler = new CIRAHandler(new HttpHandler(), 'admin', 'P@ssw0rd')
     device = new DeviceAction(handler, null)
     updatePowerStateSpy = vi.fn().mockResolvedValue(true)
@@ -96,6 +99,15 @@ describe('Power Capabilities', () => {
     expect(mqttSpy).toHaveBeenCalled()
     expect(powerStateSpy).toHaveBeenCalled()
     expect(updatePowerStateSpy).toHaveBeenCalledWith('123456', 8, 3, expect.any(Date), '')
+  })
+
+  it('Should not read or cache the power state after the action when the power state cache is disabled', async () => {
+    Environment.Config.power_state_cache_enabled = false
+    vi.spyOn(device, 'sendPowerAction').mockResolvedValue(powerActionFromDevice)
+    await powerAction(req as any, resSpy)
+    expect(resSpy.status).toHaveBeenCalledWith(200)
+    expect(powerStateSpy).not.toHaveBeenCalled()
+    expect(updatePowerStateSpy).not.toHaveBeenCalled()
   })
 
   it('Should still respond when the cache refresh after the action fails', async () => {

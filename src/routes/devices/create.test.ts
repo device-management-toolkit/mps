@@ -8,6 +8,8 @@ import { randomUUID } from 'node:crypto'
 import { insertDevice } from './create.js'
 import { MPSValidationError } from '../../utils/MPSValidationError.js'
 import { type Device } from '../../models/models.js'
+import { Environment } from '../../utils/Environment.js'
+import { config } from '../../test/helper/config.js'
 let req
 let res
 let statusSpy: MockInstance
@@ -17,6 +19,7 @@ let mockDevice: Device
 let reqDevice: any
 
 beforeEach(() => {
+  Environment.Config = { ...config, power_state_cache_enabled: true }
   const guid = randomUUID()
   const tenantId = 'tenantId01'
   const connectionStatus = true
@@ -73,6 +76,25 @@ beforeEach(() => {
 })
 
 describe('create', () => {
+  it('should hide a previously cached power state in the response when the power state cache is disabled', async () => {
+    Environment.Config.power_state_cache_enabled = false
+    req.body = reqDevice
+    req.db.devices.getById.mockResolvedValueOnce({
+      ...mockDevice,
+      powerState: 2,
+      osPowerSavingState: 3,
+      powerStateUpdatedAt: new Date('2026-01-01T00:00:00Z')
+    })
+    await insertDevice(req, res)
+    expect(statusSpy).toHaveBeenCalledWith(200)
+    expect(jsonSpy).toHaveBeenCalledWith({
+      ...mockDevice,
+      ...reqDevice,
+      powerState: null,
+      osPowerSavingState: null,
+      powerStateUpdatedAt: null
+    })
+  })
   it('should update device and return 200 if device exists', async () => {
     const expectedDevice = {
       ...mockDevice,

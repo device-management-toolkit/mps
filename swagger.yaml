@@ -3813,6 +3813,10 @@ components:
           nullable: true
           readOnly: true
           description: When the cached power state values were last refreshed.
+            The cached power state fields are null when power_state_cache_enabled
+            is false, and also until the first reading of a device is cached after
+            it is turned on. Compare this value with the current time to judge how
+            recent a reading is.
         deviceInfo:
           type: object
           properties:
@@ -3959,6 +3963,10 @@ components:
           nullable: true
           readOnly: true
           description: When the cached power state values were last refreshed.
+            The cached power state fields are null when power_state_cache_enabled
+            is false, and also until the first reading of a device is cached after
+            it is turned on. Compare this value with the current time to judge how
+            recent a reading is.
         deviceInfo:
           type: object
           properties:
@@ -4098,6 +4106,10 @@ components:
           nullable: true
           readOnly: true
           description: When the cached power state values were last refreshed.
+            The cached power state fields are null when power_state_cache_enabled
+            is false, and also until the first reading of a device is cached after
+            it is turned on. Compare this value with the current time to judge how
+            recent a reading is.
         deviceInfo:
           type: object
           properties:

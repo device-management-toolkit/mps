@@ -11,7 +11,9 @@ import { ReleasableCIRAHandler } from '../amt/ReleasableCIRAHandler.js'
 import Bottleneck from 'bottleneck'
 import { serviceAvailableToElement } from '../test/helper/wsmanResponses.js'
 import { TIMEOUT_MESSAGE, TimeoutError } from './timeoutOpManagement.js'
-import { cachePowerState, refreshCachedPowerState } from './powerStateCache.js'
+import { Environment } from './Environment.js'
+import { config } from '../test/helper/config.js'
+import { cachePowerState, hideCachedPowerStateWhenDisabled, refreshCachedPowerState } from './powerStateCache.js'
 
 describe('power state cache', () => {
   const guid = '4c4c4544-004b-4210-8033-b6c04f504633'
@@ -26,6 +28,7 @@ describe('power state cache', () => {
   const ciraSocket: any = { tag: { nodeid: guid } }
 
   beforeEach(() => {
+    Environment.Config = { ...config, power_state_cache_enabled: true }
     httpHandler = new HttpHandler()
     limiter = new Bottleneck()
     const requestHandler = new CIRAHandler(httpHandler, 'admin', 'P@ssw0rd', limiter)
@@ -49,6 +52,33 @@ describe('power state cache', () => {
     vi.restoreAllMocks()
   })
 
+  describe('hideCachedPowerStateWhenDisabled', () => {
+    const device = {
+      guid,
+      powerState: 2,
+      osPowerSavingState: 3,
+      powerStateUpdatedAt: new Date('2026-01-01T00:00:00Z')
+    } as any
+
+    it('returns the device untouched when the power state cache is enabled', () => {
+      expect(hideCachedPowerStateWhenDisabled(device)).toBe(device)
+    })
+    it('nulls the cached fields without mutating the device when the power state cache is disabled', () => {
+      Environment.Config.power_state_cache_enabled = false
+      expect(hideCachedPowerStateWhenDisabled(device)).toEqual({
+        guid,
+        powerState: null,
+        osPowerSavingState: null,
+        powerStateUpdatedAt: null
+      })
+      expect(device.powerState).toBe(2)
+    })
+    it('passes a missing device through', () => {
+      Environment.Config.power_state_cache_enabled = false
+      expect(hideCachedPowerStateWhenDisabled(null)).toBeNull()
+    })
+  })
+
   describe('cachePowerState', () => {
     it('writes the reading with the tenant', async () => {
       const at = new Date()
@@ -58,6 +88,11 @@ describe('power state cache', () => {
     it('does not throw when the write fails', async () => {
       updatePowerStateSpy.mockRejectedValueOnce(new Error('db down'))
       await expect(cachePowerState(req, guid, 2, 3, new Date())).resolves.toBeUndefined()
+    })
+    it('writes nothing when the power state cache is disabled', async () => {
+      Environment.Config.power_state_cache_enabled = false
+      await cachePowerState(req, guid, 2, 3, new Date())
+      expect(updatePowerStateSpy).not.toHaveBeenCalled()
     })
   })
 
@@ -84,6 +119,15 @@ describe('power state cache', () => {
       osPowerStateGetSpy.mockRejectedValueOnce(new Error('boom'))
       await refreshCachedPowerState(req, guid)
       expect(updatePowerStateSpy).toHaveBeenCalledWith(guid, 4, 0, expect.any(Date), 't1')
+    })
+    it('does not read the device or write when the power state cache is disabled', async () => {
+      Environment.Config.power_state_cache_enabled = false
+      await refreshCachedPowerState(req, guid)
+      expect(powerStateSpy).not.toHaveBeenCalled()
+      expect(osPowerStateGetSpy).not.toHaveBeenCalled()
+      expect(updatePowerStateSpy).not.toHaveBeenCalled()
+      // no channel of its own is set up, so there is nothing to release
+      expect(releaseSpy).not.toHaveBeenCalled()
     })
     it('writes nothing when the power state is missing', async () => {
       powerStateSpy.mockResolvedValueOnce(null)
