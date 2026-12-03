@@ -26,7 +26,13 @@ import {
   MIN_CIRA_WINDOW,
   MAX_CIRA_WINDOW,
   DEFAULT_MPS_CERT_KEY_SIZE,
-  ALLOWED_MPS_CERT_KEY_SIZES
+  ALLOWED_MPS_CERT_KEY_SIZES,
+  DEFAULT_POWER_STATE_REFRESH_INTERVAL,
+  MIN_POWER_STATE_REFRESH_INTERVAL,
+  MAX_POWER_STATE_REFRESH_INTERVAL,
+  DEFAULT_POWER_STATE_REFRESH_JITTER,
+  DEFAULT_POWER_STATE_MAX_CONCURRENT,
+  MAX_POWER_STATE_MAX_CONCURRENT
 } from './utils/constants.js'
 
 export async function main(): Promise<void> {
@@ -80,6 +86,9 @@ export async function setupServiceManager(config: configType): Promise<void> {
       await waitForServiceManager(consul, 'consul')
       // Store or update configs
       await processServiceConfigs(consul, config)
+      // Consul replaces Environment.Config with its stored JSON. Merge in any
+      // newly introduced defaults, then validate the effective remote values.
+      Environment.Config = loadConfig({ ...config, ...Environment.Config })
     } catch (err) {
       logger.error(`Unable to reach consul: ${err}  -  Exiting process.`)
       process.exit(0)
@@ -144,6 +153,34 @@ export function loadConfig(config: any): configType {
     config.power_state_cache_enabled = false
   }
 
+  // power state refresh checks
+  // an interval of 0 disables background power state refresh entirely; only an explicit 0 or "0" counts
+  const refreshInterval = config.power_state_refresh_interval
+  config.power_state_refresh_interval =
+    refreshInterval === 0 || refreshInterval === '0'
+      ? 0
+      : clampInteger(
+          refreshInterval,
+          'power_state_refresh_interval',
+          DEFAULT_POWER_STATE_REFRESH_INTERVAL,
+          MIN_POWER_STATE_REFRESH_INTERVAL,
+          MAX_POWER_STATE_REFRESH_INTERVAL
+        )
+  config.power_state_refresh_jitter = clampInteger(
+    config.power_state_refresh_jitter,
+    'power_state_refresh_jitter',
+    DEFAULT_POWER_STATE_REFRESH_JITTER,
+    0,
+    Number.MAX_SAFE_INTEGER
+  )
+  config.power_state_max_concurrent = clampInteger(
+    config.power_state_max_concurrent,
+    'power_state_max_concurrent',
+    DEFAULT_POWER_STATE_MAX_CONCURRENT,
+    1,
+    MAX_POWER_STATE_MAX_CONCURRENT
+  )
+
   // Ensure mps_tls_config exists
   if (!config.mps_tls_config) {
     config.mps_tls_config = {}
@@ -177,6 +214,24 @@ export function loadConfig(config: any): configType {
 
   logger.silly(`Updated config... ${JSON.stringify(config, null, 2)}`)
   return config
+}
+
+// Number() turns false, null, '' and [] into 0, which would pass for a real setting.
+// Accept only numbers and non-blank strings; anything else is not a number.
+function toNumber(value: any): number {
+  if (typeof value === 'number') return value
+  if (typeof value === 'string' && value.trim() !== '') return Number(value)
+  return NaN
+}
+
+// an integer setting between min and max; anything else falls back to the default with a warning
+function clampInteger(value: any, name: string, fallback: number, min: number, max: number): number {
+  const parsed = toNumber(value)
+  if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
+    logger.warn(`Invalid ${name} "${value}", using default ${fallback}`)
+    return fallback
+  }
+  return parsed
 }
 
 async function setupSignalHandling(db: IDB): Promise<void> {
