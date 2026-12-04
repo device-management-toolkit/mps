@@ -47,17 +47,21 @@ export class MongoDeviceTable implements IDeviceTable {
   }
 
   async insert(item: Device): Promise<Device> {
-    const result = await this.collection.insertOne(item as OptionalId<any>)
+    // power state is server-owned; a new device has no reading yet
+    const device: Device = { ...item, powerState: null, osPowerSavingState: null, powerStateUpdatedAt: null }
+    const result = await this.collection.insertOne(device as OptionalId<any>)
     if (!result.acknowledged) {
       throw new Error('Failed to insert')
     }
-    return item
+    return device
   }
 
   async update(item: Device): Promise<WithId<Device>> {
+    // power state is server-owned; only updatePowerState writes it
+    const { powerState, osPowerSavingState, powerStateUpdatedAt, ...updatable } = item
     const result = await this.collection.findOneAndUpdate(
       { guid: item.guid, tenantId: item.tenantId },
-      { $set: item },
+      { $set: updatable },
       { returnDocument: 'after', includeResultMetadata: false }
     )
     return result as any
@@ -94,6 +98,26 @@ export class MongoDeviceTable implements IDeviceTable {
 
   async getByHostname(hostname: string, tenantId = ''): Promise<Device[]> {
     return this.collection.find({ hostname, tenantId }).toArray() as unknown as WithId<Device>[]
+  }
+
+  async updatePowerState(
+    guid: string,
+    powerState: number,
+    osPowerSavingState: number,
+    updatedAt: Date,
+    tenantId = ''
+  ): Promise<boolean> {
+    const result = await this.collection.updateOne(
+      {
+        guid,
+        tenantId,
+        $or: [{ powerStateUpdatedAt: null }, { powerStateUpdatedAt: { $lte: updatedAt } }]
+      },
+      { $set: { powerState, osPowerSavingState, powerStateUpdatedAt: updatedAt } }
+    )
+    // null matches missing timestamps too; newer readings are never overwritten
+    // matchedCount, not modifiedCount: re-writing an unchanged power state is a successful no-op
+    return result.matchedCount > 0
   }
 
   async clearInstanceStatus(mpsInstance: string): Promise<boolean> {

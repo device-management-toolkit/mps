@@ -34,6 +34,7 @@ import { ConnectedDevice } from '../amt/ConnectedDevice.js'
 import { MqttProvider } from '../utils/MqttProvider.js'
 import { CIRA_MAX_IDLE_TIME } from '../utils/constants.js'
 import { getPemKeySize } from '../utils/certificates.js'
+import { PowerStateRefresher } from '../amt/PowerStateRefresher.js'
 
 const devices: Record<string, ConnectedDevice> = {}
 
@@ -45,12 +46,14 @@ export class MPSServer {
   db: IDB
   secrets: ISecretManagerService
   serverKeySize: number | null
+  powerStateRefresher: PowerStateRefresher
   constructor(certs: certificatesType, db: IDB, secrets: ISecretManagerService) {
     this.certs = certs
     this.db = db
     this.secrets = secrets
     this.events = new EventEmitter()
     this.serverKeySize = getPemKeySize(this.certs.mps_tls_config?.cert)
+    this.powerStateRefresher = new PowerStateRefresher(db)
 
     APFProcessor.APFEvents.on('userAuthRequest', this.onVerifyUserAuth.bind(this))
     APFProcessor.APFEvents.on('protocolVersion', this.onAPFProtocolVersion.bind(this))
@@ -85,8 +88,15 @@ export class MPSServer {
   }
 
   onAPFProtocolVersion = async (socket: CIRASocket): Promise<void> => {
-    // Check if the device exits in db
-    if ((await this.db.devices.getById(socket.tag.SystemId)) != null) {
+    // Check if the device exits in db. A failed lookup must not escape this event handler:
+    // an unhandled rejection here takes the whole server down, so the device is turned away instead.
+    let device: Device = null
+    try {
+      device = await this.db.devices.getById(socket.tag.SystemId)
+    } catch (e) {
+      logger.error(`${messages.MPS_DEVICE_LOOKUP_FAILED} : ${socket.tag.SystemId}`, e)
+    }
+    if (device != null) {
       socket.tag.nodeid = socket.tag.SystemId
       // if (socket.tag.certauth) { // is this even used?
       //   devices[socket.tag.nodeid] = socket
@@ -103,8 +113,15 @@ export class MPSServer {
   }
 
   onAPFKeepAliveRequest = async (nodeId: string): Promise<void> => {
+    if (Environment.Config.cira_last_seen) {
+      try {
+        await this.handleLastSeenUpdate(nodeId)
+      } catch (e) {
+        logger.error(e)
+      }
+    }
     try {
-      await this.handleLastSeenUpdate(nodeId)
+      await this.powerStateRefresher.maybeRefresh(nodeId, devices[nodeId])
     } catch (e) {
       logger.error(e)
     }
@@ -267,6 +284,7 @@ export class MPSServer {
   async handleDeviceDisconnect(guid: string): Promise<void> {
     if (devices[guid]) {
       delete devices[guid]
+      this.powerStateRefresher.onDisconnect(guid)
       const device: Device = await this.db.devices.getById(guid)
       if (device != null) {
         device.connectionStatus = false
@@ -288,6 +306,7 @@ export class MPSServer {
     device.mpsInstance = Environment.Config.instance_name
     device.lastConnected = new Date()
     const results = await this.db.devices.update(device)
+    this.powerStateRefresher.onConnect(guid)
     if (results) {
       MqttProvider.publishEvent('success', ['CIRA_Connected'], messages.MPS_CIRA_CONNECTION_ESTABLISHED, guid)
       logger.debug(`${messages.MPS_CIRA_CONNECTION_ESTABLISHED} for ${guid}`)

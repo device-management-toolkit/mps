@@ -1,3 +1,10 @@
+# [2.38.0](https://github.com/device-management-toolkit/mps/compare/v2.37.2...v2.38.0) (2026-12-04)
+
+
+### Features
+
+* **config:** gate the power state cache on power_state_cache_enabled ([#2785](https://github.com/device-management-toolkit/mps/issues/2785)) ([ee91183](https://github.com/device-management-toolkit/mps/commit/ee911833d453a76f3b2ba895f3ec39c86b41d885)), closes [#2614](https://github.com/device-management-toolkit/mps/issues/2614)
+
 ## [2.37.2](https://github.com/device-management-toolkit/mps/compare/v2.37.1...v2.37.2) (2026-12-01)
 
 

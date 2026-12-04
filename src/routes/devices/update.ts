@@ -6,6 +6,7 @@
 import { logger, messages } from '../../logging/index.js'
 import { MPSValidationError } from '../../utils/MPSValidationError.js'
 import { type Request, type Response } from 'express'
+import { hideCachedPowerStateWhenDisabled } from '../../utils/powerStateCache.js'
 
 export async function updateDevice(req: Request, res: Response): Promise<void> {
   const guid: string = req.body.guid
@@ -19,7 +20,7 @@ export async function updateDevice(req: Request, res: Response): Promise<void> {
     } else {
       device = { ...device, ...req.body }
       const results = await req.db.devices.update(device)
-      res.status(200).json(results).end()
+      res.status(200).json(hideCachedPowerStateWhenDisabled(results)).end()
     }
   } catch (err) {
     logger.error(`${messages.DEVICE_UPDATE_FAILED} : ${guid}`, err)

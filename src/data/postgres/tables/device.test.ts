@@ -8,6 +8,11 @@ import { DeviceTable } from './device.js'
 import { type Device } from '../../../models/models.js'
 import PostgresDb from '../index.js'
 import { MPSValidationError } from '../../../utils/MPSValidationError.js'
+import { Environment } from '../../../utils/Environment.js'
+
+const POWER_STATE_COLUMNS =
+  'powerstate as "powerState", ospowersavingstate as "osPowerSavingState", powerstateupdatedat as "powerStateUpdatedAt"'
+const NULL_POWER_STATE_COLUMNS = 'NULL as "powerState", NULL as "osPowerSavingState", NULL as "powerStateUpdatedAt"'
 
 describe('device tests', () => {
   let db: PostgresDb
@@ -17,9 +22,40 @@ describe('device tests', () => {
     db = new PostgresDb('')
     deviceTable = new DeviceTable(db)
     querySpy = vi.spyOn(deviceTable.db, 'query')
+    Environment.Config = { power_state_cache_enabled: true } as any
   })
   afterEach(() => {
     vi.clearAllMocks()
+    Environment.Config = null
+  })
+
+  describe('when power_state_cache_enabled is off', () => {
+    const noRows = { rows: [], command: '', fields: null, rowCount: 0, oid: 0 }
+    beforeEach(() => {
+      Environment.Config = { power_state_cache_enabled: false } as any
+      querySpy.mockResolvedValue(noRows)
+    })
+
+    test.each([
+      ['get', async () => await deviceTable.get()],
+      ['getById with a tenant', async () => await deviceTable.getById('guid', 'tenant')],
+      ['getById without a tenant', async () => await deviceTable.getById('guid')],
+      ['getByHostname', async () => await deviceTable.getByHostname('host')],
+      ['getByFriendlyName', async () => await deviceTable.getByFriendlyName('name')],
+      ['getByTags AND', async () => await deviceTable.getByTags(['tag'], 'AND')],
+      ['getByTags OR', async () => await deviceTable.getByTags(['tag'], 'OR')]
+    ])('%s should not read the power state columns', async (_name, run) => {
+      await run()
+      const sql: string = querySpy.mock.calls[0][0]
+      expect(sql).toContain(NULL_POWER_STATE_COLUMNS)
+      expect(sql).not.toContain('powerstate')
+    })
+
+    test('should not read the power state columns when the config is not loaded', async () => {
+      Environment.Config = null
+      await deviceTable.getById('guid')
+      expect(querySpy.mock.calls[0][0]).not.toContain('powerstate')
+    })
   })
 
   test('should get a count of zero when no devices', async () => {
@@ -67,7 +103,8 @@ describe('device tests', () => {
       tenantid as "tenantId",
       friendlyname as "friendlyName",
       dnssuffix as "dnsSuffix",
-      deviceinfo as "deviceInfo"
+      deviceinfo as "deviceInfo",
+      ${POWER_STATE_COLUMNS}
     FROM devices
     WHERE tenantid = $3 
     ORDER BY guid 
@@ -105,7 +142,8 @@ describe('device tests', () => {
       tenantid as "tenantId",
       friendlyname as "friendlyName",
       dnssuffix as "dnsSuffix",
-      deviceinfo as "deviceInfo"
+      deviceinfo as "deviceInfo",
+      ${POWER_STATE_COLUMNS}
     FROM devices
     WHERE tenantid = $3 
     ORDER BY guid 
@@ -139,7 +177,8 @@ describe('device tests', () => {
       lastconnected as "lastConnected",
       lastseen as "lastSeen",
       lastdisconnected as "lastDisconnected",
-      deviceinfo as "deviceInfo"
+      deviceinfo as "deviceInfo",
+      ${POWER_STATE_COLUMNS}
       FROM devices 
       WHERE guid = $1`,
       ['4c4c4544-004b-4210-8033-b6c04f504633']
@@ -202,7 +241,8 @@ describe('device tests', () => {
     lastconnected as "lastConnected",
     lastseen as "lastSeen",
     lastdisconnected as "lastDisconnected",
-    deviceinfo as "deviceInfo"
+    deviceinfo as "deviceInfo",
+    ${POWER_STATE_COLUMNS}
     FROM devices 
     WHERE guid = $1 and tenantid = $2`,
       ['4c4c4544-004b-4210-8033-b6c04f504633', 'tenantId']
@@ -235,7 +275,8 @@ describe('device tests', () => {
       tenantid as "tenantId",
       friendlyname as "friendlyName",
       dnssuffix as "dnsSuffix",
-      deviceinfo as "deviceInfo"
+      deviceinfo as "deviceInfo",
+      ${POWER_STATE_COLUMNS}
     FROM devices 
     WHERE hostname = $1 and tenantid = $2`,
       ['hostname', 'tenantId']
@@ -259,7 +300,8 @@ describe('device tests', () => {
       tenantid as "tenantId",
       friendlyname as "friendlyName",
       dnssuffix as "dnsSuffix",
-      deviceinfo as "deviceInfo"
+      deviceinfo as "deviceInfo",
+      ${POWER_STATE_COLUMNS}
     FROM devices 
     WHERE hostname = $1 and tenantid = $2`,
       ['hostname', '']
@@ -317,7 +359,8 @@ describe('device tests', () => {
         tenantid as "tenantId",
         friendlyname as "friendlyName",
         dnssuffix as "dnsSuffix",
-        deviceinfo as "deviceInfo"
+        deviceinfo as "deviceInfo",
+        ${POWER_STATE_COLUMNS}
       FROM devices 
       WHERE tags @> $1 and tenantId = $4
       ORDER BY guid 
@@ -357,7 +400,8 @@ describe('device tests', () => {
         tenantid as "tenantId",
         friendlyname as "friendlyName",
         dnssuffix as "dnsSuffix",
-        deviceinfo as "deviceInfo"
+        deviceinfo as "deviceInfo",
+        ${POWER_STATE_COLUMNS}
       FROM devices 
       WHERE tags && $1 and tenantId = $4
       ORDER BY guid 
@@ -669,6 +713,90 @@ describe('device tests', () => {
       mpsError = error
     }
     expect(mpsError).toBeInstanceOf(MPSValidationError)
+  })
+
+  test('should leave the power state columns alone when updating a device', async () => {
+    // both writers of this row must keep disjoint SET lists or one clobbers the other
+    querySpy.mockResolvedValueOnce({ rows: [], command: '', fields: null, rowCount: 1, oid: 0 })
+    querySpy.mockResolvedValueOnce({ rows: [{}], command: '', fields: null, rowCount: 1, oid: 0 })
+    await deviceTable.update({ guid: '4c4c4544-004b-4210-8033-b6c04f504633', tenantId: '' } as Device)
+    const sql = querySpy.mock.calls[0][0]
+    expect(sql).toContain('UPDATE devices')
+    expect(sql).not.toContain('powerstate')
+    expect(sql).not.toContain('ospowersavingstate')
+    expect(sql).not.toContain('powerstateupdatedat')
+  })
+
+  test('should get true when power state is updated', async () => {
+    const updatedAt = new Date('2026-08-25T17:00:00.000Z')
+    querySpy.mockResolvedValueOnce({ rows: [], command: '', fields: null, rowCount: 1, oid: 0 })
+    const result = await deviceTable.updatePowerState(
+      '4c4c4544-004b-4210-8033-b6c04f504633',
+      4,
+      2,
+      updatedAt,
+      'tenantId'
+    )
+    expect(result).toBe(true)
+    expect(querySpy).toHaveBeenCalledTimes(1)
+    expect(querySpy).toHaveBeenCalledWith(
+      `
+      UPDATE devices 
+      SET powerstate=$2, ospowersavingstate=$3, powerstateupdatedat=$4
+      WHERE guid=$1 and tenantid = $5
+        AND (powerstateupdatedat IS NULL OR powerstateupdatedat <= $4)`,
+      [
+        '4c4c4544-004b-4210-8033-b6c04f504633',
+        4,
+        2,
+        updatedAt,
+        'tenantId'
+      ]
+    )
+  })
+
+  test('should default to an empty tenantId when the power state update omits it', async () => {
+    const updatedAt = new Date('2026-08-25T17:00:00.000Z')
+    querySpy.mockResolvedValueOnce({ rows: [], command: '', fields: null, rowCount: 1, oid: 0 })
+    await deviceTable.updatePowerState('4c4c4544-004b-4210-8033-b6c04f504633', 4, 2, updatedAt)
+    expect(querySpy).toHaveBeenCalledWith(expect.any(String), [
+      '4c4c4544-004b-4210-8033-b6c04f504633',
+      4,
+      2,
+      updatedAt,
+      ''
+    ])
+  })
+
+  test('should get false when no device matches the power state update', async () => {
+    querySpy.mockResolvedValueOnce({ rows: [], command: '', fields: null, rowCount: 0, oid: 0 })
+    const result = await deviceTable.updatePowerState('4c4c4544-004b-4210-8033-b6c04f504633', 4, 2, new Date())
+    expect(result).toBe(false)
+  })
+
+  test('should return false without retrying when a newer cached reading prevents the update', async () => {
+    querySpy.mockResolvedValueOnce({ rows: [], command: '', fields: null, rowCount: 0, oid: 0 })
+    const updatedAt = new Date('2026-08-25T17:00:00.000Z')
+
+    expect(await deviceTable.updatePowerState('4c4c4544-004b-4210-8033-b6c04f504633', 4, 2, updatedAt)).toBe(false)
+    expect(querySpy).toHaveBeenCalledTimes(1)
+    expect(querySpy).toHaveBeenCalledWith(
+      expect.stringContaining('AND (powerstateupdatedat IS NULL OR powerstateupdatedat <= $4)'),
+      [
+        '4c4c4544-004b-4210-8033-b6c04f504633',
+        4,
+        2,
+        updatedAt,
+        ''
+      ]
+    )
+  })
+
+  test('should reject when the power state update fails so the caller can back off', async () => {
+    querySpy.mockRejectedValueOnce(new Error('db is down'))
+    await expect(
+      deviceTable.updatePowerState('4c4c4544-004b-4210-8033-b6c04f504633', 4, 2, new Date())
+    ).rejects.toThrow('db is down')
   })
 
   test('should get true when device connection status update', async () => {

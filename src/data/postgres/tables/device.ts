@@ -9,6 +9,15 @@ import { type IDeviceTable } from '../../../interfaces/IDeviceTable.js'
 import { type Device } from '../../../models/models.js'
 import { MPSValidationError } from '../../../utils/MPSValidationError.js'
 import { DefaultSkip, DefaultTop } from '../../../utils/constants.js'
+import { Environment } from '../../../utils/Environment.js'
+
+// The power state columns are only read when power_state_cache_enabled is on, so a database
+// without them keeps working until the cache is turned on. They are returned as NULL otherwise.
+function powerStateColumns(): string {
+  return Environment.Config?.power_state_cache_enabled === true
+    ? 'powerstate as "powerState", ospowersavingstate as "osPowerSavingState", powerstateupdatedat as "powerStateUpdatedAt"'
+    : 'NULL as "powerState", NULL as "osPowerSavingState", NULL as "powerStateUpdatedAt"'
+}
 
 export class DeviceTable implements IDeviceTable {
   db: PostgresDb
@@ -48,7 +57,8 @@ export class DeviceTable implements IDeviceTable {
       tenantid as "tenantId",
       friendlyname as "friendlyName",
       dnssuffix as "dnsSuffix",
-      deviceinfo as "deviceInfo"
+      deviceinfo as "deviceInfo",
+      ${powerStateColumns()}
     FROM devices
     WHERE tenantid = $3 
     ORDER BY guid 
@@ -100,7 +110,8 @@ export class DeviceTable implements IDeviceTable {
     lastconnected as "lastConnected",
     lastseen as "lastSeen",
     lastdisconnected as "lastDisconnected",
-    deviceinfo as "deviceInfo"
+    deviceinfo as "deviceInfo",
+    ${powerStateColumns()}
     FROM devices 
     WHERE guid = $1 and tenantid = $2`
     let params = [id, tenantId]
@@ -118,7 +129,8 @@ export class DeviceTable implements IDeviceTable {
       lastconnected as "lastConnected",
       lastseen as "lastSeen",
       lastdisconnected as "lastDisconnected",
-      deviceinfo as "deviceInfo"
+      deviceinfo as "deviceInfo",
+      ${powerStateColumns()}
       FROM devices 
       WHERE guid = $1`
       params = [id]
@@ -140,7 +152,8 @@ export class DeviceTable implements IDeviceTable {
       tenantid as "tenantId",
       friendlyname as "friendlyName",
       dnssuffix as "dnsSuffix",
-      deviceinfo as "deviceInfo"
+      deviceinfo as "deviceInfo",
+      ${powerStateColumns()}
     FROM devices 
     WHERE ${columnName} = $1 and tenantid = $2`,
       [queryValue, tenantId]
@@ -178,7 +191,8 @@ export class DeviceTable implements IDeviceTable {
         tenantid as "tenantId",
         friendlyname as "friendlyName",
         dnssuffix as "dnsSuffix",
-        deviceinfo as "deviceInfo"
+        deviceinfo as "deviceInfo",
+        ${powerStateColumns()}
       FROM devices 
       WHERE tags @> $1 and tenantId = $4
       ORDER BY guid 
@@ -204,7 +218,8 @@ export class DeviceTable implements IDeviceTable {
         tenantid as "tenantId",
         friendlyname as "friendlyName",
         dnssuffix as "dnsSuffix",
-        deviceinfo as "deviceInfo"
+        deviceinfo as "deviceInfo",
+        ${powerStateColumns()}
       FROM devices 
       WHERE tags && $1 and tenantId = $4
       ORDER BY guid 
@@ -305,6 +320,39 @@ export class DeviceTable implements IDeviceTable {
       logger.error(`${messages.DATABASE_UPDATE_FAILED}: ${device.guid}`, error)
       throw new MPSValidationError(`Failed to update device: ${device.guid}, error: ${error}`, 500)
     }
+  }
+
+  /**
+   * @description Update the cached power state for a device
+   * @param {string} guid
+   * @param {number} powerState DMTF power state value read from the device
+   * @param {number} osPowerSavingState OS power saving state read from the device
+   * @param {Date} updatedAt time the power state was read
+   * @param {string} [tenantId] tenant the device belongs to
+   * @returns {boolean} Return true when updated; false for a missing device or an older reading
+   */
+  async updatePowerState(
+    guid: string,
+    powerState: number,
+    osPowerSavingState: number,
+    updatedAt: Date,
+    tenantId = ''
+  ): Promise<boolean> {
+    const results = await this.db.query(
+      `
+      UPDATE devices 
+      SET powerstate=$2, ospowersavingstate=$3, powerstateupdatedat=$4
+      WHERE guid=$1 and tenantid = $5
+        AND (powerstateupdatedat IS NULL OR powerstateupdatedat <= $4)`,
+      [
+        guid,
+        powerState,
+        osPowerSavingState,
+        updatedAt,
+        tenantId
+      ]
+    )
+    return results.rowCount > 0
   }
 
   /**

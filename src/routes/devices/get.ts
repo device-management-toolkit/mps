@@ -5,6 +5,7 @@
 
 import { logger, messages } from '../../logging/index.js'
 import { type Request, type Response } from 'express'
+import { hideCachedPowerStateWhenDisabled } from '../../utils/powerStateCache.js'
 
 export async function getDevice(req: Request<{ guid: string }>, res: Response): Promise<void> {
   try {
@@ -16,7 +17,7 @@ export async function getDevice(req: Request<{ guid: string }>, res: Response): 
     const result = await req.db.devices.getById(req.params.guid)
     if (result != null) {
       if (result.tenantId === tenantId) {
-        res.status(200).json(result).end()
+        res.status(200).json(hideCachedPowerStateWhenDisabled(result)).end()
       } else {
         res.status(204).end()
       }

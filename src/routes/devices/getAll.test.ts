@@ -8,6 +8,8 @@ import { randomUUID } from 'node:crypto'
 import { getAllDevices } from './getAll.js'
 import { type Device } from '../../models/models.js'
 import { type DataWithCount } from '../../models/Config.js'
+import { Environment } from '../../utils/Environment.js'
+import { config } from '../../test/helper/config.js'
 let req
 let res
 let statusSpy: MockInstance
@@ -19,6 +21,7 @@ let getSpy: MockInstance
 let getCountSpy: MockInstance
 
 beforeEach(() => {
+  Environment.Config = { ...config, power_state_cache_enabled: true }
   mockDevice = {
     guid: randomUUID(),
     tenantId: '',
@@ -130,6 +133,41 @@ describe('getAll', () => {
     }
     await run200WithCount(expected)
   })
+  it('should return cached power state when the power state cache is enabled', async () => {
+    const withCache = allDevices.map((d) => ({
+      ...d,
+      powerState: 2,
+      osPowerSavingState: 3,
+      powerStateUpdatedAt: new Date('2026-01-01T00:00:00Z')
+    }))
+    req.db.devices.get.mockReturnValue(withCache)
+    await run200WithoutCount(withCache)
+  })
+  it.each([false, true])(
+    'should hide previously cached power state when the power state cache is disabled (count: %s)',
+    async (withCount) => {
+      Environment.Config.power_state_cache_enabled = false
+      req.db.devices.get.mockReturnValue(
+        allDevices.map((d) => ({
+          ...d,
+          powerState: 2,
+          osPowerSavingState: 3,
+          powerStateUpdatedAt: new Date('2026-01-01T00:00:00Z')
+        }))
+      )
+      const expected = allDevices.map((d) => ({
+        ...d,
+        powerState: null,
+        osPowerSavingState: null,
+        powerStateUpdatedAt: null
+      }))
+      if (withCount) {
+        await run200WithCount({ data: expected, totalCount: expected.length })
+      } else {
+        await run200WithoutCount(expected)
+      }
+    }
+  )
   it('should return 200 with devices as a list', async () => {
     await run200WithoutCount(allDevices)
     expect(getSpy).toHaveBeenCalledWith(req.query.$top, req.query.$skip, req.tenantId)

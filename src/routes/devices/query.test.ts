@@ -6,6 +6,8 @@
 import express from 'express'
 import router from './index.js'
 import { request } from '../../test/helper/http.js'
+import { Environment } from '../../utils/Environment.js'
+import { config } from '../../test/helper/config.js'
 
 describe('Device queries over HTTP', () => {
   const connected = { guid: 'connected', connectionStatus: true }
@@ -15,6 +17,7 @@ describe('Device queries over HTTP', () => {
   let getCount: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
+    Environment.Config = { ...config, power_state_cache_enabled: true }
     get = vi.fn().mockResolvedValue([connected, disconnected])
     getCount = vi.fn().mockResolvedValue(2)
     app = express()
