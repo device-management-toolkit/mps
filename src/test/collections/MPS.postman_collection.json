@@ -3253,6 +3253,7 @@
         },
         {
           "name": "Send Remote Erase",
+          "description": "Submits RPE; success confirms submission, not BIOS completion. Check device capabilities before submitting: individual requested options are not validated. SSD master password and PSID are limited to 64 UTF-8 bytes when SSD erase is selected and ignored otherwise.",
           "event": [
             {
               "listen": "test",
@@ -3269,7 +3270,7 @@
             "header": [],
             "body": {
               "mode": "raw",
-              "raw": "{\r\n    \"secureEraseAllSSDs\": true,\r\n    \"tpmClear\": false,\r\n    \"restoreBIOSToEOM\": false,\r\n    \"unconfigureCSME\": false\r\n}",
+              "raw": "{\r\n    \"secureEraseAllSSDs\": true,\r\n    \"tpmClear\": false,\r\n    \"restoreBIOSToEOM\": false,\r\n    \"unconfigureCSME\": false,\r\n    \"ssdPassword\": \"\",\r\n    \"psid\": \"\"\r\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3289,6 +3290,106 @@
                 "boot",
                 "remoteErase",
                 "1"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Ignore SSD Password Without SSD Erase",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Request passes validation and reaches device lookup\", function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().error).to.eq(\"Device not found/connected. Please connect again using CIRA.\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"secureEraseAllSSDs\": false,\r\n    \"tpmClear\": true,\r\n    \"ssdPassword\": \"test-password\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{protocol}}://{{host}}/api/v1/amt/boot/remoteErase/1"
+          },
+          "response": []
+        },
+        {
+          "name": "Ignore PSID Without SSD Erase",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Request passes validation and reaches device lookup\", function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().error).to.eq(\"Device not found/connected. Please connect again using CIRA.\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"secureEraseAllSSDs\": false,\r\n    \"unconfigureCSME\": true,\r\n    \"psid\": \"test-psid\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{protocol}}://{{host}}/api/v1/amt/boot/remoteErase/1"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Last BIOS Erase Status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Disconnected device returns 404\", function () { pm.response.to.have.status(404); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Last BIOS boot result, not operation-specific. Succeeded means the last boot completed without error, not that the current erase is confirmed. Available raw words are returned as biosStatus and biosDetail. Observe pending after submission before attributing a later BIOS result to the request.",
+            "url": {
+              "raw": "{{protocol}}://{{host}}/api/v1/amt/boot/remoteErase/1/status",
+              "protocol": "{{protocol}}",
+              "host": [
+                "{{host}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "amt",
+                "boot",
+                "remoteErase",
+                "1",
+                "status"
               ]
             }
           },

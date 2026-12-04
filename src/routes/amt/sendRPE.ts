@@ -19,7 +19,7 @@ export async function sendRPE(req: Request<{ guid: string }>, res: Response): Pr
   try {
     const guid: string = req.params.guid
 
-    const { secureEraseAllSSDs, ssdPassword, tpmClear, restoreBIOSToEOM, unconfigureCSME } = req.body
+    const { secureEraseAllSSDs, ssdPassword, psid, tpmClear, restoreBIOSToEOM, unconfigureCSME } = req.body
     const mask =
       (secureEraseAllSSDs ? PLATFORM_ERASE_ALL_SSDS : 0) |
       (tpmClear ? PLATFORM_ERASE_TPM_CLEAR : 0) |
@@ -29,17 +29,19 @@ export async function sendRPE(req: Request<{ guid: string }>, res: Response): Pr
     MqttProvider.publishEvent('request', ['AMT_BootSettingData'], messages.AMT_FEATURES_SET_REQUESTED, guid)
 
     const bootCaps = await req.deviceAction.getBootCapabilities()
-    const platformEraseCaps = bootCaps.Body?.AMT_BootCapabilities?.PlatformErase ?? 0
+    const capabilities = bootCaps.Body?.AMT_BootCapabilities
+    const platformEraseCaps = Number(capabilities?.PlatformErase ?? 0)
+    const configurationDataReset = capabilities?.ConfigurationDataReset
 
-    if (platformEraseCaps === 0) {
+    if (platformEraseCaps === 0 && configurationDataReset !== true && String(configurationDataReset) !== 'true') {
       throw new MPSValidationError('Device does not support Remote Platform Erase', 400)
     }
 
-    if (mask !== 0 && (platformEraseCaps & mask) !== mask) {
-      throw new MPSValidationError('Requested erase capabilities are not supported by this device', 400)
+    if (mask === 0) {
+      throw new MPSValidationError('At least one erase option must be enabled', 400)
     }
 
-    await req.deviceAction.sendRPE(mask, ssdPassword)
+    await req.deviceAction.sendRPE(mask, secureEraseAllSSDs === true ? { ssdPassword, psid } : {})
 
     MqttProvider.publishEvent('success', ['AMT_BootSettingData'], messages.AMT_FEATURES_SET_SUCCESS, guid)
     res.status(200).json({ status: 'success' }).end()

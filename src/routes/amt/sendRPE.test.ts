@@ -52,19 +52,19 @@ describe('Send Remote Erase', () => {
     sendEraseSpy.mockResolvedValue(undefined)
 
     await sendRPE(req, resSpy)
-    expect(sendEraseSpy).toHaveBeenCalledWith(PLATFORM_ERASE_ALL_SSDS, 'mypassword')
+    expect(sendEraseSpy).toHaveBeenCalledWith(PLATFORM_ERASE_ALL_SSDS, { ssdPassword: 'mypassword', psid: undefined })
     expect(resSpy.status).toHaveBeenCalledWith(200)
     expect(resSpy.json).toHaveBeenCalledWith({ status: 'success' })
   })
 
-  it('should send remote erase with zero mask (no specific capability check)', async () => {
+  it('should reject a zero mask', async () => {
     req.body = { secureEraseAllSSDs: false, tpmClear: false, restoreBIOSToEOM: false, unconfigureCSME: false }
     bootCapsSpy.mockResolvedValue({ Body: { AMT_BootCapabilities: { PlatformErase: 0x44 } } })
     sendEraseSpy.mockResolvedValue(undefined)
 
     await sendRPE(req, resSpy)
-    expect(sendEraseSpy).toHaveBeenCalledWith(0, undefined)
-    expect(resSpy.status).toHaveBeenCalledWith(200)
+    expect(sendEraseSpy).not.toHaveBeenCalled()
+    expect(resSpy.status).toHaveBeenCalledWith(400)
   })
 
   it('should return 400 when device does not support platform erase', async () => {
@@ -76,16 +76,28 @@ describe('Send Remote Erase', () => {
     expect(resSpy.json).toHaveBeenCalledWith(ErrorResponse(400, 'Device does not support Remote Platform Erase'))
   })
 
-  it('should return 400 when requested mask is not supported by device', async () => {
+  it.each([
+    { options: { tpmClear: true }, mask: 0x40 },
+    { options: { unconfigureCSME: true }, mask: 0x10000 }
+  ])('should ignore credentials without SSD erase: $options', async ({ options, mask }) => {
+    req.body = { ...options, ssdPassword: 'p'.repeat(65), psid: 's'.repeat(65) }
+    bootCapsSpy.mockResolvedValue({ Body: { AMT_BootCapabilities: { PlatformErase: mask } } })
+    sendEraseSpy.mockResolvedValue(undefined)
+
+    await sendRPE(req, resSpy)
+
+    expect(sendEraseSpy).toHaveBeenCalledWith(mask, {})
+    expect(resSpy.status).toHaveBeenCalledWith(200)
+  })
+
+  it('does not reject options the device does not report', async () => {
     req.body = { secureEraseAllSSDs: false, tpmClear: true, restoreBIOSToEOM: false, unconfigureCSME: false }
     bootCapsSpy.mockResolvedValue({ Body: { AMT_BootCapabilities: { PlatformErase: 0x4 } } })
 
+    sendEraseSpy.mockResolvedValue(undefined)
     await sendRPE(req, resSpy)
-    expect(sendEraseSpy).not.toHaveBeenCalled()
-    expect(resSpy.status).toHaveBeenCalledWith(400)
-    expect(resSpy.json).toHaveBeenCalledWith(
-      ErrorResponse(400, 'Requested erase capabilities are not supported by this device')
-    )
+    expect(sendEraseSpy).toHaveBeenCalledWith(0x40, {})
+    expect(resSpy.status).toHaveBeenCalledWith(200)
   })
 
   it('should send combined CSME and hardware erase when device supports all requested bits', async () => {
@@ -94,20 +106,42 @@ describe('Send Remote Erase', () => {
     sendEraseSpy.mockResolvedValue(undefined)
 
     await sendRPE(req, resSpy)
-    expect(sendEraseSpy).toHaveBeenCalledWith(0x10004, undefined)
+    expect(sendEraseSpy).toHaveBeenCalledWith(0x10004, { ssdPassword: undefined, psid: undefined })
     expect(resSpy.status).toHaveBeenCalledWith(200)
   })
 
-  it('should return 400 when combined request includes an unsupported capability bit', async () => {
+  it('should send combined requests without checking individual capability bits', async () => {
     req.body = { secureEraseAllSSDs: true, tpmClear: false, restoreBIOSToEOM: false, unconfigureCSME: true }
     bootCapsSpy.mockResolvedValue({ Body: { AMT_BootCapabilities: { PlatformErase: PLATFORM_ERASE_ALL_SSDS } } })
 
+    sendEraseSpy.mockResolvedValue(undefined)
     await sendRPE(req, resSpy)
+    expect(sendEraseSpy).toHaveBeenCalledWith(0x10004, { ssdPassword: undefined, psid: undefined })
+    expect(resSpy.status).toHaveBeenCalledWith(200)
+  })
+
+  it.each([true, 'true'])('should accept CSME reset capability %s without platform erase', async (capability) => {
+    req.body = { unconfigureCSME: true }
+    bootCapsSpy.mockResolvedValue({
+      Body: { AMT_BootCapabilities: { PlatformErase: '0', ConfigurationDataReset: capability } }
+    })
+    sendEraseSpy.mockResolvedValue(undefined)
+
+    await sendRPE(req, resSpy)
+
+    expect(sendEraseSpy).toHaveBeenCalledWith(0x10000, {})
+    expect(resSpy.status).toHaveBeenCalledWith(200)
+  })
+
+  it('should reject a device with no capabilities when WSMAN reports false as a string', async () => {
+    bootCapsSpy.mockResolvedValue({
+      Body: { AMT_BootCapabilities: { PlatformErase: '0', ConfigurationDataReset: 'false' } }
+    })
+
+    await sendRPE(req, resSpy)
+
     expect(sendEraseSpy).not.toHaveBeenCalled()
     expect(resSpy.status).toHaveBeenCalledWith(400)
-    expect(resSpy.json).toHaveBeenCalledWith(
-      ErrorResponse(400, 'Requested erase capabilities are not supported by this device')
-    )
   })
 
   it('should return 500 on unexpected error', async () => {
@@ -116,5 +150,37 @@ describe('Send Remote Erase', () => {
     await sendRPE(req, resSpy)
     expect(resSpy.status).toHaveBeenCalledWith(500)
     expect(resSpy.json).toHaveBeenCalledWith(ErrorResponse(500, messages.AMT_FEATURES_SET_EXCEPTION))
+  })
+
+  it.each([
+    { field: 'ssdPassword', value: 'p'.repeat(65), message: 'SSD password must not exceed 64 bytes' },
+    { field: 'psid', value: '\u00e9'.repeat(33), message: 'PSID must not exceed 64 bytes' }
+  ])('should return 400 for an oversized $field rejected by DeviceAction', async ({ field, value, message }) => {
+    req.body[field] = value
+    bootCapsSpy.mockResolvedValue({ Body: { AMT_BootCapabilities: { PlatformErase: PLATFORM_ERASE_ALL_SSDS } } })
+
+    await sendRPE(req, resSpy)
+
+    expect(sendEraseSpy).toHaveBeenCalledWith(PLATFORM_ERASE_ALL_SSDS, {
+      ssdPassword: req.body.ssdPassword,
+      psid: req.body.psid
+    })
+    expect(resSpy.status).toHaveBeenCalledWith(400)
+    expect(resSpy.json).toHaveBeenCalledWith(ErrorResponse(400, message))
+  })
+
+  it('should forward both SSD credentials', async () => {
+    req.body.ssdPassword = 'master-password'
+    req.body.psid = 'drive-psid'
+    bootCapsSpy.mockResolvedValue({ Body: { AMT_BootCapabilities: { PlatformErase: 0x4 } } })
+    sendEraseSpy.mockResolvedValue(undefined)
+
+    await sendRPE(req, resSpy)
+
+    expect(sendEraseSpy).toHaveBeenCalledWith(PLATFORM_ERASE_ALL_SSDS, {
+      ssdPassword: 'master-password',
+      psid: 'drive-psid'
+    })
+    expect(resSpy.status).toHaveBeenCalledWith(200)
   })
 })
