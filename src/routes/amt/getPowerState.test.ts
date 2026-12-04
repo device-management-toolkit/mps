@@ -12,6 +12,8 @@ import { createSpyObj } from '../../test/helper/vitest.js'
 import { serviceAvailableToElement } from '../../test/helper/wsmanResponses.js'
 import { TIMEOUT_MESSAGE, TimeoutError } from '../../utils/timeoutOpManagement.js'
 import { powerState } from './getPowerState.js'
+import { Environment } from '../../utils/Environment.js'
+import { config } from '../../test/helper/config.js'
 
 describe('power state', () => {
   let resSpy
@@ -20,6 +22,7 @@ describe('power state', () => {
   let osPowerStateGetSpy
   let updatePowerStateSpy
   beforeEach(() => {
+    Environment.Config = { ...config, power_state_cache_enabled: true }
     const handler = new CIRAHandler(new HttpHandler(), 'admin', 'P@ssw0rd')
     const device = new DeviceAction(handler, null)
     resSpy = createSpyObj('Response', [
@@ -82,6 +85,14 @@ describe('power state', () => {
     expect(readStartedAt.getTime()).toBeGreaterThanOrEqual(before.getTime())
     expect(tenantId).toBe('')
     expect(resSpy.status).toHaveBeenCalledWith(200)
+  })
+  it('should return the live reading without caching it when the power state cache is disabled', async () => {
+    Environment.Config.power_state_cache_enabled = false
+    powerStateSpy.mockResolvedValueOnce(serviceAvailableToElement.Envelope.Body)
+    await powerState(req, resSpy)
+    expect(updatePowerStateSpy).not.toHaveBeenCalled()
+    expect(resSpy.status).toHaveBeenCalledWith(200)
+    expect(resSpy.send).toHaveBeenCalledWith({ powerstate: 4, OSPowerSavingState: 3 })
   })
   it('should still return the live reading when the cache write fails', async () => {
     updatePowerStateSpy.mockRejectedValueOnce(new Error('db down'))

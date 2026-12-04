@@ -52,7 +52,12 @@ describe('PowerStateRefresher', () => {
     }) as any
 
   beforeEach(() => {
-    Environment.Config = { ...config, power_state_refresh_interval: 300, power_state_refresh_jitter: 0 } as any
+    Environment.Config = {
+      ...config,
+      power_state_cache_enabled: true,
+      power_state_refresh_interval: 300,
+      power_state_refresh_jitter: 0
+    } as any
     updatePowerStateSpy = vi.fn().mockResolvedValue(true)
     db = { devices: { updatePowerState: updatePowerStateSpy } } as any
     // an unlimited limiter so the tests do not depend on config-driven concurrency
@@ -148,6 +153,17 @@ describe('PowerStateRefresher', () => {
     Environment.Config.power_state_refresh_interval = 0
     const readSpy = vi.spyOn(refresher, 'read')
 
+    expect(await refresher.maybeRefresh(guid, device)).toBe(false)
+    expect(readSpy).not.toHaveBeenCalled()
+    expect(updatePowerStateSpy).not.toHaveBeenCalled()
+  })
+
+  it('should do nothing when the power state cache is disabled', async () => {
+    Environment.Config.power_state_cache_enabled = false
+    const readSpy = vi.spyOn(refresher, 'read')
+
+    refresher.onConnect(guid)
+    expect(refresher.state.has(guid)).toBe(false)
     expect(await refresher.maybeRefresh(guid, device)).toBe(false)
     expect(readSpy).not.toHaveBeenCalled()
     expect(updatePowerStateSpy).not.toHaveBeenCalled()

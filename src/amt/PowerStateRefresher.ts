@@ -47,7 +47,7 @@ export class PowerStateRefresher {
   }
 
   get enabled(): boolean {
-    return Environment.Config?.power_state_refresh_interval > 0
+    return Environment.Config?.power_state_cache_enabled === true && Environment.Config.power_state_refresh_interval > 0
   }
 
   /**
