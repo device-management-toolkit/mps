@@ -7,6 +7,8 @@ import { vi, type MockInstance } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { getDevice } from './get.js'
 import { type Device } from '../../models/models.js'
+import { Environment } from '../../utils/Environment.js'
+import { config } from '../../test/helper/config.js'
 let req
 let res
 let statusSpy: MockInstance
@@ -16,6 +18,7 @@ let getByIdSpy: MockInstance
 let mockDevice: Device
 
 beforeEach(() => {
+  Environment.Config = { ...config, power_state_cache_enabled: true }
   const guid = randomUUID()
   mockDevice = {
     guid,
@@ -82,6 +85,39 @@ describe('get', () => {
     mockDevice.tenantId = 'tenantId'
     req.tenantId = mockDevice.tenantId
     await run200()
+  })
+
+  it('should return the cached power state when the power state cache is enabled', async () => {
+    mockDevice = {
+      ...mockDevice,
+      tenantId: 'tenantId',
+      powerState: 2,
+      osPowerSavingState: 3,
+      powerStateUpdatedAt: new Date('2026-01-01T00:00:00Z')
+    }
+    req.tenantId = mockDevice.tenantId
+    await run200()
+  })
+
+  it('should hide a previously cached power state when the power state cache is disabled', async () => {
+    Environment.Config.power_state_cache_enabled = false
+    mockDevice = {
+      ...mockDevice,
+      tenantId: 'tenantId',
+      powerState: 2,
+      osPowerSavingState: 3,
+      powerStateUpdatedAt: new Date('2026-01-01T00:00:00Z')
+    }
+    req.tenantId = mockDevice.tenantId
+    getByIdSpy.mockResolvedValue(mockDevice)
+    await getDevice(req, res)
+    expect(statusSpy).toHaveBeenCalledWith(200)
+    expect(jsonSpy).toHaveBeenCalledWith({
+      ...mockDevice,
+      powerState: null,
+      osPowerSavingState: null,
+      powerStateUpdatedAt: null
+    })
   })
 
   it('should return 200 with device if exists and query tenantId matches', async () => {

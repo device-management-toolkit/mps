@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  **********************************************************************/
 
-import { vi } from 'vitest'
+import { vi, type MockInstance } from 'vitest'
 import { logger } from './logging/logger.js'
 import VaultSecretManagerService from './secrets/vault/index.js'
 import { Environment } from './utils/Environment.js'
@@ -106,6 +106,128 @@ describe('Index', () => {
       expect(waitForServiceManagerSpy).toHaveBeenCalled()
     })
 
+    it('should merge defaults and validate configuration loaded from Consul', async () => {
+      processServiceConfigsSpy.mockImplementationOnce(async () => {
+        Environment.Config = {
+          ...config,
+          power_state_refresh_interval: 'invalid',
+          power_state_max_concurrent: 501
+        }
+      })
+
+      await indexFile.setupServiceManager(config)
+
+      expect(Environment.Config.power_state_refresh_interval).toBe(300)
+      expect(Environment.Config.power_state_refresh_jitter).toBe(60)
+      expect(Environment.Config.power_state_max_concurrent).toBe(20)
+    })
+
+    describe('power state refresh settings', () => {
+      // a config that passes the unrelated checks in loadConfig
+      const valid = { ...config, jwt_secret: 'secret', web_admin_user: 'admin', web_admin_password: 'P@ssw0rd' }
+      let warnSpy: MockInstance
+
+      beforeEach(() => {
+        warnSpy = vi.spyOn(logger, 'warn')
+      })
+
+      it.each([[0], ['0']])('should turn background refresh off for an interval of %j', (value) => {
+        const result = indexFile.loadConfig({ ...valid, power_state_refresh_interval: value })
+
+        expect(result.power_state_refresh_interval).toBe(0)
+        expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('power_state_refresh_interval'))
+      })
+
+      it.each([
+        [false],
+        [null],
+        [''],
+        ['   '],
+        [[]],
+        [' 0 '],
+        [true],
+        [undefined],
+        ['abc'],
+        [29],
+        [86401],
+        [45.5]
+      ])('should fall back to the default interval with a warning for %j', (value) => {
+        const result = indexFile.loadConfig({ ...valid, power_state_refresh_interval: value })
+
+        expect(result.power_state_refresh_interval).toBe(300)
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Invalid power_state_refresh_interval'))
+      })
+
+      it.each([
+        [30, 30],
+        ['45', 45],
+        [86400, 86400]
+      ])('should keep a valid interval of %j', (value, expected) => {
+        const result = indexFile.loadConfig({ ...valid, power_state_refresh_interval: value })
+
+        expect(result.power_state_refresh_interval).toBe(expected)
+      })
+
+      it.each([
+        [0, 0],
+        ['0', 0],
+        [15, 15],
+        ['90', 90]
+      ])('should keep a jitter of %j', (value, expected) => {
+        const result = indexFile.loadConfig({ ...valid, power_state_refresh_jitter: value })
+
+        expect(result.power_state_refresh_jitter).toBe(expected)
+        expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('power_state_refresh_jitter'))
+      })
+
+      it.each([
+        [false],
+        [null],
+        [''],
+        ['   '],
+        [[]],
+        [true],
+        [undefined],
+        ['abc'],
+        [-1],
+        [1.5]
+      ])('should fall back to the default jitter with a warning for %j', (value) => {
+        const result = indexFile.loadConfig({ ...valid, power_state_refresh_jitter: value })
+
+        expect(result.power_state_refresh_jitter).toBe(60)
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Invalid power_state_refresh_jitter'))
+      })
+
+      it.each([
+        [1, 1],
+        ['50', 50],
+        [500, 500]
+      ])('should keep a concurrency of %j', (value, expected) => {
+        const result = indexFile.loadConfig({ ...valid, power_state_max_concurrent: value })
+
+        expect(result.power_state_max_concurrent).toBe(expected)
+        expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('power_state_max_concurrent'))
+      })
+
+      it.each([
+        [false],
+        [null],
+        [''],
+        [[]],
+        [true],
+        [undefined],
+        ['abc'],
+        [0],
+        [501],
+        [2.5]
+      ])('should fall back to the default concurrency with a warning for %j', (value) => {
+        const result = indexFile.loadConfig({ ...valid, power_state_max_concurrent: value })
+
+        expect(result.power_state_max_concurrent).toBe(20)
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Invalid power_state_max_concurrent'))
+      })
+    })
+
     it('should pass with config', () => {
       const result = indexFile.loadConfig(config)
       expect(result.web_tls_config).toEqual(config.web_tls_config)
@@ -153,22 +275,46 @@ describe('Index', () => {
       expect(result.mps_tls_config.mps_cert_key_size).toEqual(4096)
     })
 
-    it('should use default 4096 for invalid mps_tls_config.mps_cert_key_size', () => {
+    it('should use default 2048 for invalid mps_tls_config.mps_cert_key_size', () => {
       config.mps_tls_config = { mps_cert_key_size: 1024 }
       const result = indexFile.loadConfig(config)
-      expect(result.mps_tls_config.mps_cert_key_size).toEqual(4096)
+      expect(result.mps_tls_config.mps_cert_key_size).toEqual(2048)
     })
 
-    it('should use default 4096 for an empty mps_tls_config.mps_cert_key_size', () => {
+    it('should use default 2048 for an empty mps_tls_config.mps_cert_key_size', () => {
       config.mps_tls_config = { mps_cert_key_size: '' }
       const result = indexFile.loadConfig(config)
-      expect(result.mps_tls_config.mps_cert_key_size).toEqual(4096)
+      expect(result.mps_tls_config.mps_cert_key_size).toEqual(2048)
     })
 
-    it('should use default 4096 when mps_tls_config.mps_cert_key_size is not provided', () => {
+    it('should use default 2048 when mps_tls_config.mps_cert_key_size is not provided', () => {
       config.mps_tls_config = {}
       const result = indexFile.loadConfig(config)
-      expect(result.mps_tls_config.mps_cert_key_size).toEqual(4096)
+      expect(result.mps_tls_config.mps_cert_key_size).toEqual(2048)
+    })
+
+    it.each([
+      [true, true],
+      ['true', true],
+      ['TRUE', true],
+      [false, false],
+      ['false', false],
+      ['FALSE', false],
+      [undefined, false]
+    ])('should read power_state_cache_enabled %s as %s', (value, expected) => {
+      config.power_state_cache_enabled = value
+      const result = indexFile.loadConfig(config)
+      expect(result.power_state_cache_enabled).toBe(expected)
+    })
+
+    it.each([
+      'yes',
+      1,
+      ''
+    ])('should use default false for invalid power_state_cache_enabled %s', (value) => {
+      config.power_state_cache_enabled = value
+      const result = indexFile.loadConfig(config)
+      expect(result.power_state_cache_enabled).toBe(false)
     })
 
     it.each([

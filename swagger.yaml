@@ -3805,6 +3805,9 @@ components:
         lastConnected: '2023-11-13T17:21:57.885Z'
         lastSeen: '2023-11-13T17:33:57.915Z'
         lastDisconnected: '2023-11-13T17:22:57.885Z'
+        powerState: 2
+        osPowerSavingState: 2
+        powerStateUpdatedAt: '2023-11-13T17:33:57.915Z'
       properties:
         guid:
           type: string
@@ -3835,6 +3838,30 @@ components:
         lastDisconnected:
           type: string
           format: date-time
+        powerState:
+          type: integer
+          nullable: true
+          readOnly: true
+          description: Last known AMT power state, cached by MPS from
+            CIM_AssociatedPowerManagementService PowerState. Server-owned - ignored
+            if supplied in a create or update request body.
+        osPowerSavingState:
+          type: integer
+          nullable: true
+          readOnly: true
+          description: Last known OS power saving state, cached by MPS from
+            IPS_PowerManagementService OSPowerSavingState. Server-owned - ignored
+            if supplied in a create or update request body.
+        powerStateUpdatedAt:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+          description: When the cached power state values were last refreshed.
+            The cached power state fields are null when power_state_cache_enabled
+            is false, and also until the first reading of a device is cached after
+            it is turned on. Compare this value with the current time to judge how
+            recent a reading is.
         deviceInfo:
           type: object
           properties:
@@ -3961,6 +3988,30 @@ components:
         lastDisconnected:
           type: string
           format: date-time
+        powerState:
+          type: integer
+          nullable: true
+          readOnly: true
+          description: Last known AMT power state, cached by MPS from
+            CIM_AssociatedPowerManagementService PowerState. Server-owned - ignored
+            if supplied in a create or update request body.
+        osPowerSavingState:
+          type: integer
+          nullable: true
+          readOnly: true
+          description: Last known OS power saving state, cached by MPS from
+            IPS_PowerManagementService OSPowerSavingState. Server-owned - ignored
+            if supplied in a create or update request body.
+        powerStateUpdatedAt:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+          description: When the cached power state values were last refreshed.
+            The cached power state fields are null when power_state_cache_enabled
+            is false, and also until the first reading of a device is cached after
+            it is turned on. Compare this value with the current time to judge how
+            recent a reading is.
         deviceInfo:
           type: object
           properties:
@@ -4080,6 +4131,30 @@ components:
         lastDisconnected:
           type: string
           format: date-time
+        powerState:
+          type: integer
+          nullable: true
+          readOnly: true
+          description: Last known AMT power state, cached by MPS from
+            CIM_AssociatedPowerManagementService PowerState. Server-owned - ignored
+            if supplied in a create or update request body.
+        osPowerSavingState:
+          type: integer
+          nullable: true
+          readOnly: true
+          description: Last known OS power saving state, cached by MPS from
+            IPS_PowerManagementService OSPowerSavingState. Server-owned - ignored
+            if supplied in a create or update request body.
+        powerStateUpdatedAt:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+          description: When the cached power state values were last refreshed.
+            The cached power state fields are null when power_state_cache_enabled
+            is false, and also until the first reading of a device is cached after
+            it is turned on. Compare this value with the current time to judge how
+            recent a reading is.
         deviceInfo:
           type: object
           properties:

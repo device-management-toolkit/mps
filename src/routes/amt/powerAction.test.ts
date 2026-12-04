@@ -13,6 +13,8 @@ import { createSpyObj } from '../../test/helper/vitest.js'
 import { ErrorResponse } from '../../utils/amtHelper.js'
 import { MqttProvider } from '../../utils/MqttProvider.js'
 import { powerAction } from './powerAction.js'
+import { Environment } from '../../utils/Environment.js'
+import { config } from '../../test/helper/config.js'
 
 describe('Power Capabilities', () => {
   let req: Express.Request
@@ -24,11 +26,15 @@ describe('Power Capabilities', () => {
   let setBootConfigurationSpy: MockInstance
   let osPowerStateChangeSpy: MockInstance
   let osPowerStateGetSpy: MockInstance
+  let powerStateSpy: MockInstance
+  let updatePowerStateSpy: MockInstance
   let device: DeviceAction
 
   beforeEach(() => {
+    Environment.Config = { ...config, power_state_cache_enabled: true }
     const handler = new CIRAHandler(new HttpHandler(), 'admin', 'P@ssw0rd')
     device = new DeviceAction(handler, null)
+    updatePowerStateSpy = vi.fn().mockResolvedValue(true)
     req = {
       params: {
         guid: '123456'
@@ -36,7 +42,9 @@ describe('Power Capabilities', () => {
       body: {
         action: 8
       },
-      deviceAction: device
+      deviceAction: device,
+      db: { devices: { updatePowerState: updatePowerStateSpy } },
+      tenantId: ''
     }
     resSpy = createSpyObj('Response', [
       'status',
@@ -52,17 +60,22 @@ describe('Power Capabilities', () => {
     getBootOptionsSpy = vi.spyOn(device, 'getBootOptions').mockResolvedValue({ AMT_BootSettingData: {} } as any)
     setBootConfigurationSpy = vi.spyOn(device, 'setBootConfiguration').mockResolvedValue({} as any)
 
-    osPowerStateGetSpy = vi.spyOn(device, 'getOSPowerSavingState').mockResolvedValue({
+    osPowerStateGetSpy = vi.spyOn(DeviceAction.prototype, 'getOSPowerSavingState').mockResolvedValue({
       Body: {
-        CreationClassName: 'IPS_PowerManagementService',
-        ElementName: 'Intel(r) AMT Power Management Service',
-        EnabledState: '5',
-        Name: 'Intel(r) AMT Power Management Service',
-        OSPowerSavingState: '3',
-        RequestedState: '12',
-        SystemCreationClassName: 'CIM_ComputerSystem',
-        SystemName: 'Intel(r) AMT'
+        IPS_PowerManagementService: {
+          CreationClassName: 'IPS_PowerManagementService',
+          ElementName: 'Intel(r) AMT Power Management Service',
+          EnabledState: '5',
+          Name: 'Intel(r) AMT Power Management Service',
+          OSPowerSavingState: '3',
+          RequestedState: '12',
+          SystemCreationClassName: 'CIM_ComputerSystem',
+          SystemName: 'Intel(r) AMT'
+        }
       }
+    } as any)
+    powerStateSpy = vi.spyOn(DeviceAction.prototype, 'getPowerState').mockResolvedValue({
+      PullResponse: { Items: { CIM_AssociatedPowerManagementService: { PowerState: '8' } } }
     } as any)
     osPowerActionFromDevice = { Body: { RequestOSPowerSavingStateChange_OUTPUT: { ReturnValue: 0 } } }
     osPowerStateChangeSpy = vi
@@ -84,6 +97,25 @@ describe('Power Capabilities', () => {
     expect(resSpy.json).toHaveBeenCalledWith(expectedResponse)
     expect(resSpy.end).toHaveBeenCalled()
     expect(mqttSpy).toHaveBeenCalled()
+    expect(powerStateSpy).toHaveBeenCalled()
+    expect(updatePowerStateSpy).toHaveBeenCalledWith('123456', 8, 3, expect.any(Date), '')
+  })
+
+  it('Should not read or cache the power state after the action when the power state cache is disabled', async () => {
+    Environment.Config.power_state_cache_enabled = false
+    vi.spyOn(device, 'sendPowerAction').mockResolvedValue(powerActionFromDevice)
+    await powerAction(req as any, resSpy)
+    expect(resSpy.status).toHaveBeenCalledWith(200)
+    expect(powerStateSpy).not.toHaveBeenCalled()
+    expect(updatePowerStateSpy).not.toHaveBeenCalled()
+  })
+
+  it('Should still respond when the cache refresh after the action fails', async () => {
+    vi.spyOn(device, 'sendPowerAction').mockResolvedValue(powerActionFromDevice)
+    powerStateSpy.mockRejectedValueOnce(new Error('read failed'))
+    await powerAction(req as any, resSpy)
+    expect(resSpy.status).toHaveBeenCalledWith(200)
+    expect(updatePowerStateSpy).not.toHaveBeenCalled()
   })
 
   it('Should send power action with unknown error', async () => {
@@ -105,6 +137,7 @@ describe('Power Capabilities', () => {
     expect(resSpy.json).toHaveBeenCalledWith(expectedResponse)
     expect(resSpy.end).toHaveBeenCalled()
     expect(mqttSpy).toHaveBeenCalled()
+    expect(updatePowerStateSpy).not.toHaveBeenCalled()
   })
 
   it('Should handle error', async () => {
@@ -126,7 +159,9 @@ describe('Power Capabilities', () => {
       body: {
         action: 500
       },
-      deviceAction: device
+      deviceAction: device,
+      db: { devices: { updatePowerState: updatePowerStateSpy } },
+      tenantId: ''
     }
 
     const expectedResponse = {
@@ -148,6 +183,7 @@ describe('Power Capabilities', () => {
     expect(resSpy.status).toHaveBeenCalledWith(200)
     expect(resSpy.json).toHaveBeenCalledWith(expectedResponse)
     expect(resSpy.end).toHaveBeenCalled()
+    expect(updatePowerStateSpy).toHaveBeenCalledWith('123456', 8, 3, expect.any(Date), '')
   })
 
   it('Should send OS Power Action (501 - From OS Full Power to OS Power Saving Mode)', async () => {
@@ -158,7 +194,9 @@ describe('Power Capabilities', () => {
       body: {
         action: 501
       },
-      deviceAction: device
+      deviceAction: device,
+      db: { devices: { updatePowerState: updatePowerStateSpy } },
+      tenantId: ''
     }
 
     const expectedResponse = {
@@ -177,5 +215,6 @@ describe('Power Capabilities', () => {
     expect(resSpy.status).toHaveBeenCalledWith(200)
     expect(resSpy.json).toHaveBeenCalledWith(expectedResponse)
     expect(resSpy.end).toHaveBeenCalled()
+    expect(updatePowerStateSpy).toHaveBeenCalledWith('123456', 8, 2, expect.any(Date), '')
   })
 })

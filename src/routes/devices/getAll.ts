@@ -7,6 +7,7 @@ import { type Device } from '../../models/models.js'
 import { logger, messages } from '../../logging/index.js'
 import { type DataWithCount } from '../../models/Config.js'
 import { type Request, type Response } from 'express'
+import { hideCachedPowerStateWhenDisabled } from '../../utils/powerStateCache.js'
 
 export async function getAllDevices(req: Request, res: Response): Promise<void> {
   const count: boolean = req.query.$count as any // converted in validator
@@ -35,6 +36,7 @@ export async function getAllDevices(req: Request, res: Response): Promise<void> 
         return convertedStatus === (req.query.status as any)
       })
     }
+    list = list.map(hideCachedPowerStateWhenDisabled)
     if (count != null && count) {
       const count: number = await req.db.devices.getCount(req.tenantId)
       const dataWithCount: DataWithCount = {

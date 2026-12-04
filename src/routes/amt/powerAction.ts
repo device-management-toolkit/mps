@@ -9,6 +9,7 @@ import { logger, messages } from '../../logging/index.js'
 import { ErrorResponse } from '../../utils/amtHelper.js'
 import { AMTStatusCodes, DMTFPowerStates, OSPowerSavingStateStatusCodes } from '../../utils/constants.js'
 import { MqttProvider } from '../../utils/MqttProvider.js'
+import { refreshCachedPowerState } from '../../utils/powerStateCache.js'
 
 const UNKNOWN: IPS.Types.PowerManagementService.OSPowerSavingState = 0
 const UNSUPPORTED: IPS.Types.PowerManagementService.OSPowerSavingState = 1
@@ -19,7 +20,7 @@ const OS_POWER_SAVING: IPS.Types.PowerManagementService.OSPowerSavingState = 3
 const OS_TO_FULL_POWER = 500
 const OS_TO_POWER_SAVING = 501
 
-export async function powerAction(req: Request, res: Response): Promise<void> {
+export async function powerAction(req: Request<{ guid: string }>, res: Response): Promise<void> {
   try {
     const payload = req.body
     const results = await req.deviceAction.getBootOptions()
@@ -57,6 +58,9 @@ export async function powerAction(req: Request, res: Response): Promise<void> {
     powerAction.Body = powerAction.Body.RequestPowerStateChange_OUTPUT
     MqttProvider.publishEvent('success', ['AMT_PowerAction'], messages.POWER_ACTION_REQUESTED)
     res.status(200).json(powerAction).end()
+    if (powerAction.Body.ReturnValue === 0) {
+      await refreshCachedPowerState(req, req.params.guid)
+    }
   } catch (error) {
     logger.error(`${messages.POWER_ACTION_EXCEPTION} : ${error}`)
     MqttProvider.publishEvent('fail', ['AMT_PowerAction'], messages.INTERNAL_SERVICE_ERROR)
@@ -104,7 +108,11 @@ async function ensureFullPowerBeforeReset(req: Request): Promise<void> {
   }
 }
 
-async function handleOSPowerSavingStateChange(req: Request, res: Response, action: number): Promise<void> {
+async function handleOSPowerSavingStateChange(
+  req: Request<{ guid: string }>,
+  res: Response,
+  action: number
+): Promise<void> {
   const targetState = action === OS_TO_FULL_POWER ? FULL_POWER : OS_POWER_SAVING
   const stateName = targetState === FULL_POWER ? 'Full Power' : 'Saving Mode'
   const targetStateValue = targetState === FULL_POWER ? 2 : 3
@@ -136,6 +144,7 @@ async function handleOSPowerSavingStateChange(req: Request, res: Response, actio
 
   if (returnValue === 0) {
     sendOSPowerResponse(res, 0, OSPowerSavingStateStatusCodesToString(0))
+    await refreshCachedPowerState(req, req.params.guid)
   } else {
     logger.error(messages.OS_POWER_SAVING_STATE_CHANGE_FAILED)
     const result = returnValue || -1
