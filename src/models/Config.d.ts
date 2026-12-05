@@ -56,6 +56,7 @@ export interface configType {
   cira_window_size: number
   mps_cert_key_size?: number
   mps_cert_reissue_enabled?: boolean
+  secrets_tenant_partition?: boolean
 }
 
 export interface certificatesType {
