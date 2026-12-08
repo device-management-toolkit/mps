@@ -4,11 +4,10 @@
  **********************************************************************/
 
 import { vi, type MockInstance } from 'vitest'
-import { type AMT, type CIM } from '@device-management-toolkit/wsman-messages'
+import { AMT, type CIM } from '@device-management-toolkit/wsman-messages'
 import { type Selector } from '@device-management-toolkit/wsman-messages/WSMan.js'
 import { type Models } from '@device-management-toolkit/wsman-messages/ips/models.js'
 import { type CIRASocket } from '../models/models.js'
-import { RPE_TLV_PSID, RPE_TLV_SSD_PASSWORD } from '../routes/amt/rpeConstants.js'
 import {
   addAlarmClockOccurrenceResponse,
   alarmClockOccurrences,
@@ -42,34 +41,9 @@ import {
   systemPackaging
 } from '../test/helper/wsmanResponses.js'
 import { CIRAHandler } from './CIRAHandler.js'
-import { buildRpeTlvs, DeviceAction } from './DeviceAction.js'
+import { DeviceAction } from './DeviceAction.js'
 import { HttpHandler } from './HttpHandler.js'
 import { logger } from '../logging/index.js'
-
-describe('buildRpeTlvs', () => {
-  it('encodes an erase mask without credentials', () => {
-    const result = buildRpeTlvs(0x04000040, [])
-
-    expect(result.count).toBe(1)
-    expect(Buffer.from(result.encoded, 'base64')).toEqual(Buffer.from('868001000400000040000004', 'hex'))
-  })
-
-  it('encodes and clears credential buffers', () => {
-    const psid = Buffer.from('ID', 'utf8')
-    const password = Buffer.from('pw', 'utf8')
-    const result = buildRpeTlvs(0x4, [
-      { type: RPE_TLV_PSID, value: psid },
-      { type: RPE_TLV_SSD_PASSWORD, value: password }
-    ])
-
-    expect(result.count).toBe(3)
-    expect(Buffer.from(result.encoded, 'base64')).toEqual(
-      Buffer.from('86800100040000000400000086800a0002000000494486801400020000007077', 'hex')
-    )
-    expect(psid).toEqual(Buffer.alloc(2))
-    expect(password).toEqual(Buffer.alloc(2))
-  })
-})
 
 describe('Device Action Tests', () => {
   let enumerateSpy: MockInstance
@@ -599,8 +573,8 @@ describe('Device Action Tests', () => {
       let offset = 12
       let count = 1
       for (const { type, value } of [
-        { type: RPE_TLV_PSID, value: psid },
-        { type: RPE_TLV_SSD_PASSWORD, value: password }
+        { type: AMT.RPEParameterTypes.PSID, value: psid },
+        { type: AMT.RPEParameterTypes.SSDMasterPassword, value: password }
       ]) {
         if (!value) continue
         expect(raw.readUInt16LE(offset)).toBe(0x8086)

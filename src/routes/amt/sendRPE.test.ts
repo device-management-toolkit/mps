@@ -153,7 +153,7 @@ describe('Send Remote Erase', () => {
   })
 
   it.each([
-    { field: 'ssdPassword', value: 'p'.repeat(65), message: 'SSD password must not exceed 64 bytes' },
+    { field: 'ssdPassword', value: 'p'.repeat(65), message: 'SSD master password must not exceed 64 bytes' },
     { field: 'psid', value: '\u00e9'.repeat(33), message: 'PSID must not exceed 64 bytes' }
   ])('should return 400 for an oversized $field rejected by DeviceAction', async ({ field, value, message }) => {
     req.body[field] = value

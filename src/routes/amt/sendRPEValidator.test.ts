@@ -6,7 +6,8 @@
 import { describe, expect, it } from 'vitest'
 import { validationResult } from 'express-validator'
 import { sendRPEValidator } from './sendRPEValidator.js'
-import { MAX_RPE_CREDENTIAL_BYTES } from './rpeConstants.js'
+
+const MAX_RPE_CREDENTIAL_BYTES = 64
 
 async function getValidationErrors(body: any): Promise<any[]> {
   const req: any = { body, query: {}, params: {} }

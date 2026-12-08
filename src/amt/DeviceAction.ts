@@ -11,10 +11,7 @@ import { type CIRAHandler } from './CIRAHandler.js'
 import {
   BOOT_SERVICE_STATE_BOTH_OFF,
   BOOT_SERVICE_STATE_RPE_ONLY,
-  MAX_RPE_CREDENTIAL_BYTES,
-  PLATFORM_ERASE_ALL_SSDS,
-  RPE_TLV_PSID,
-  RPE_TLV_SSD_PASSWORD
+  PLATFORM_ERASE_ALL_SSDS
 } from '../routes/amt/rpeConstants.js'
 import { MPSValidationError } from '../utils/MPSValidationError.js'
 
@@ -23,34 +20,6 @@ import { MPSValidationError } from '../utils/MPSValidationError.js'
 // boot-configuration sequences that must not interleave (sendRPE, bootOptions,
 // setAMTFeatures boot-state changes, and power actions).
 const deviceLocks = new Map<object, Promise<void>>()
-
-/** Zeroes the supplied credential buffers after encoding. */
-export function buildRpeTlvs(
-  eraseMask: number,
-  credentials: { type: number; value: Buffer }[]
-): { encoded: string; count: number } {
-  let payload: Buffer | undefined
-  try {
-    const mask = Buffer.alloc(12)
-    mask.writeUInt16LE(0x8086, 0)
-    mask.writeUInt16LE(1, 2)
-    mask.writeUInt32LE(4, 4)
-    mask.writeUInt32LE(eraseMask, 8)
-    const params: Buffer[] = [mask]
-    for (const { type, value } of credentials) {
-      const header = Buffer.alloc(8)
-      header.writeUInt16LE(0x8086, 0)
-      header.writeUInt16LE(type, 2)
-      header.writeUInt32LE(value.length, 4)
-      params.push(header, value)
-    }
-    payload = Buffer.concat(params)
-    return { encoded: payload.toString('base64'), count: credentials.length + 1 }
-  } finally {
-    credentials.forEach(({ value }) => value.fill(0))
-    payload?.fill(0)
-  }
-}
 
 export class DeviceAction {
   ciraHandler: CIRAHandler
@@ -289,26 +258,26 @@ export class DeviceAction {
   }
 
   async sendRPE(eraseMask: number, { ssdPassword, psid }: { ssdPassword?: string; psid?: string } = {}): Promise<void> {
-    // Defend direct callers that bypass the route's credential validator.
-    for (const { name, value } of [
-      { name: 'SSD password', value: ssdPassword },
-      { name: 'PSID', value: psid }
-    ]) {
-      if (
-        (eraseMask & PLATFORM_ERASE_ALL_SSDS) !== 0 &&
-        value != null &&
-        Buffer.byteLength(value, 'utf8') > MAX_RPE_CREDENTIAL_BYTES
-      ) {
-        throw new MPSValidationError(`${name} must not exceed ${MAX_RPE_CREDENTIAL_BYTES} bytes`, 400)
+    // CSME sentinel bit: 0x10000 maps to ConfigurationDataReset, not a hardware erase target
+    const CSME_BIT = 0x10000
+    const wantCSMEReset = (eraseMask & CSME_BIT) !== 0
+    const tlvMask = (eraseMask & ~CSME_BIT) >>> 0
+
+    // Encode before taking the lock so invalid credentials fail before any device state changes.
+    let uefiParameters: Pick<AMT.Models.BootSettingData, 'UefiBootParametersArray' | 'UefiBootNumberOfParams'> = {}
+    if (tlvMask !== 0) {
+      try {
+        uefiParameters = this.amt.BootSettingData.CreateRPEParameters(
+          tlvMask,
+          (tlvMask & PLATFORM_ERASE_ALL_SSDS) !== 0 ? { psid, ssdPassword } : {}
+        )
+      } catch (error) {
+        throw new MPSValidationError((error as Error).message, 400)
       }
     }
+
     await this.withDeviceLock(async () => {
       logger.silly(`sendRPE ${messages.REQUEST}`)
-
-      // CSME sentinel bit: 0x10000 maps to ConfigurationDataReset, not a hardware erase target
-      const CSME_BIT = 0x10000
-      const wantCSMEReset = (eraseMask & CSME_BIT) !== 0
-      const tlvMask = eraseMask & ~CSME_BIT
 
       const xmlIdleMode = this.cim.BootService.RequestStateChange(BOOT_SERVICE_STATE_BOTH_OFF)
       const idleResult = await this.ciraHandler.Send(this.ciraSocket, xmlIdleMode)
@@ -364,23 +333,8 @@ export class DeviceAction {
         UseIDER: false,
         UseSOL: false,
         UseSafeMode: false,
-        UserPasswordBypass: false
-      }
-
-      if (tlvMask !== 0) {
-        const credentials: { type: number; value: Buffer }[] = []
-        if ((tlvMask & PLATFORM_ERASE_ALL_SSDS) !== 0) {
-          for (const { type, value } of [
-            { type: RPE_TLV_PSID, value: psid },
-            { type: RPE_TLV_SSD_PASSWORD, value: ssdPassword }
-          ]) {
-            if (value == null || value === '') continue
-            credentials.push({ type, value: Buffer.from(value, 'utf8') })
-          }
-        }
-        const { encoded, count } = buildRpeTlvs(tlvMask, credentials)
-        putBody.UefiBootParametersArray = encoded
-        putBody.UefiBootNumberOfParams = count
+        UserPasswordBypass: false,
+        ...uefiParameters
       }
 
       const xmlPut = this.amt.BootSettingData.Put(putBody as AMT.Models.BootSettingData)

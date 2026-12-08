@@ -3,8 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  **********************************************************************/
 
+import { AMT } from '@device-management-toolkit/wsman-messages'
 import { body, type ValidationChain } from 'express-validator'
-import { MAX_RPE_CREDENTIAL_BYTES } from './rpeConstants.js'
+
+const { RPEMaxSizes } = AMT
 
 export const sendRPEValidator = (): ValidationChain[] => [
   body('secureEraseAllSSDs')
@@ -29,7 +31,10 @@ export const sendRPEValidator = (): ValidationChain[] => [
       return true
     })
     .hide(),
-  ...['ssdPassword', 'psid'].map((field) =>
+  ...[
+    { field: 'ssdPassword', name: 'SSD password', maxBytes: RPEMaxSizes.SSDMasterPassword },
+    { field: 'psid', name: 'PSID', maxBytes: RPEMaxSizes.PSID }
+  ].map(({ field, name, maxBytes }) =>
     body(field)
       .optional({ values: 'null' })
       .hide()
@@ -37,10 +42,8 @@ export const sendRPEValidator = (): ValidationChain[] => [
       .withMessage(`${field} must be a string`)
       .bail()
       .custom((value: string, { req }) => {
-        if (req.body.secureEraseAllSSDs === true && Buffer.byteLength(value, 'utf8') > MAX_RPE_CREDENTIAL_BYTES) {
-          throw new Error(
-            `${field === 'ssdPassword' ? 'SSD password' : 'PSID'} must not exceed ${MAX_RPE_CREDENTIAL_BYTES} bytes`
-          )
+        if (req.body.secureEraseAllSSDs === true && Buffer.byteLength(value, 'utf8') > maxBytes) {
+          throw new Error(`${name} must not exceed ${maxBytes} bytes`)
         }
         return true
       })
