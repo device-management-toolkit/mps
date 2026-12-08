@@ -24,7 +24,7 @@ jobs:
 
     strategy:
       matrix:
-        node-version: [22.x, 24.x]
+        node-version: [24.x, 26.x]
 
     steps:
       - name: Harden Runner
@@ -55,7 +55,7 @@ jobs:
           fail-on-error: 'false'
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         name: Upload Coverage Results
-        if: ${{ matrix.node-version == '24.x' }}
+        if: ${{ matrix.node-version == '26.x' }}
       - name: Rename test file
         run: mv junit.xml mps-unit-${{ matrix.node-version }}.xml
       - name: Upload Vitest Results
