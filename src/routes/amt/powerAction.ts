@@ -7,7 +7,7 @@ import { IPS, type AMT, type CIM } from '@device-management-toolkit/wsman-messag
 import { type Request, type Response } from 'express'
 import { logger, messages } from '../../logging/index.js'
 import { ErrorResponse } from '../../utils/amtHelper.js'
-import { AMTStatusCodes, DMTFPowerStates, OSPowerSavingStateStatusCodes } from '../../utils/constants.js'
+import { AMTStatusCodes, OSPowerSavingStateStatusCodes } from '../../utils/constants.js'
 import { MqttProvider } from '../../utils/MqttProvider.js'
 import { refreshCachedPowerState } from '../../utils/powerStateCache.js'
 
@@ -39,16 +39,6 @@ export async function powerAction(req: Request<{ guid: string }>, res: Response)
       await ensureFullPowerBeforeReset(req)
     }
 
-    if (!(paction in DMTFPowerStates)) {
-      // Stop when paction is not a valid DMTF Power State
-      const powerActionOSResponse = {
-        Body: { RequestPowerStateChange_OUTPUT: { ReturnValue: 0x0024, ReturnValueStr: AMTStatusToString(0x0024) } }
-      } as any
-      res.status(200).json(powerActionOSResponse).end() //Invalid Parameter
-      return
-    }
-
-    //It will continue with the power action only when paction is included in DM
     const powerAction = await req.deviceAction.sendPowerAction(
       payload.action as CIM.Types.PowerManagementService.PowerState
     )

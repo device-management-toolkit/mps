@@ -4,8 +4,8 @@
  **********************************************************************/
 
 import { check } from 'express-validator'
-import { DMTFCombinedPowerStates } from '../../utils/constants.js'
+import { PowerActionStates } from '../../utils/constants.js'
 
 export const powerActionValidator = (): any => [
-  check('action').isIn(DMTFCombinedPowerStates).isNumeric()
+  check('action').isIn(PowerActionStates).isNumeric()
 ]
