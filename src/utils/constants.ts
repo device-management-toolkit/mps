@@ -85,10 +85,11 @@ export const DMTFPowerExtendedStates = [
   501 //From OS Full Power to OS Power Saving Mode
 ]
 
-export const DMTFCombinedPowerStates = [
+export const PowerActionStates = [
   ...DMTFPowerStates,
-  ...DMTFPowerExtendedStates
-] // Power States + Extended Power States for Validation
+  500, //From OS Power Saving Mode to OS Full Power Mode
+  501 //From OS Full Power to OS Power Saving Mode
+] // Actions accepted by power/action; boot actions (100 and up) go to power/bootOptions
 
 export const UserConsentOptions = {
   none: 0,

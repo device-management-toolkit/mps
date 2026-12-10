@@ -547,7 +547,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PowerActionRequest'
+              $ref: '#/components/schemas/PowerStateActionRequest'
       responses:
         200:
           description: 'Successful operation'
@@ -555,6 +555,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PowerActionResponse'
+        400:
+          description: 'Invalid action. Boot actions (100 and up) are sent to power/bootOptions'
   /api/v1/amt/power/bootOptions/{guid}:
     post:
       summary: Perform OOB Power Action (100+)
@@ -3608,6 +3610,36 @@ components:
         Power on to IDE-R CDROM: 203
         Reset to PXE: 400
         Power on to PXE: 401
+    PowerStateActionRequest:
+      title: PowerStateActionRequest
+      required:
+        - action
+      example:
+        action: 8
+        useSOL: false
+      properties:
+        action:
+          type: integer
+          enum:
+            - 2
+            - 3
+            - 4
+            - 5
+            - 6
+            - 7
+            - 8
+            - 10
+            - 11
+            - 12
+            - 13
+            - 14
+            - 15
+            - 16
+            - 17
+            - 500
+            - 501
+        useSOL:
+          type: boolean
     PowerActionRequest:
       title: PowerActionRequest
       required:

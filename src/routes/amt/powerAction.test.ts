@@ -101,6 +101,19 @@ describe('Power Capabilities', () => {
     expect(updatePowerStateSpy).toHaveBeenCalledWith('123456', 8, 3, expect.any(Date), '')
   })
 
+  it.each([
+    15,
+    16,
+    17
+  ])('Should send power action %i to the device', async (action) => {
+    req.body = { action }
+    const sendPowerActionSpy = vi.spyOn(device, 'sendPowerAction').mockResolvedValue(powerActionFromDevice)
+    await powerAction(req as any, resSpy)
+    expect(sendPowerActionSpy).toHaveBeenCalledWith(action)
+    expect(resSpy.status).toHaveBeenCalledWith(200)
+    expect(resSpy.json).toHaveBeenCalledWith({ Body: { ReturnValue: 0, ReturnValueStr: 'SUCCESS' } })
+  })
+
   it('Should not read or cache the power state after the action when the power state cache is disabled', async () => {
     Environment.Config.power_state_cache_enabled = false
     vi.spyOn(device, 'sendPowerAction').mockResolvedValue(powerActionFromDevice)
