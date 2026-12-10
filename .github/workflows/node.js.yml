@@ -45,7 +45,7 @@ jobs:
       - run: npm run compile --if-present
       - run: npm test
       - name: Test Report
-        uses: dorny/test-reporter@c543e67913db787671bf80b1d807659310bc767e # v1
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v1
         if: success() || failure() # run this step even if previous step failed
         continue-on-error: true
         with:
