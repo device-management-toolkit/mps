@@ -1,3 +1,10 @@
+## [2.38.1](https://github.com/device-management-toolkit/mps/compare/v2.38.0...v2.38.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **api:** reject boot actions on power/action ([#2798](https://github.com/device-management-toolkit/mps/issues/2798)) ([759c208](https://github.com/device-management-toolkit/mps/commit/759c2087a0cf8baa38915ee70bf95a421b38950d)), closes [#1869](https://github.com/device-management-toolkit/mps/issues/1869) [#2797](https://github.com/device-management-toolkit/mps/issues/2797)
+
 # [2.38.0](https://github.com/device-management-toolkit/mps/compare/v2.37.2...v2.38.0) (2026-12-04)
 
 
