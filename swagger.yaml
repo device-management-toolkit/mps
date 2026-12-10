@@ -275,6 +275,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SetAMTFeaturesResponse'
+        400:
+          description: 'RPE cannot be enabled on a device that does not support it'
     get:
       summary: Return Intel┬« AMT Features
       description: |
@@ -3405,7 +3407,7 @@ components:
           type: boolean
         rpe:
           type: boolean
-          description: Enable or disable Remote Platform Erase (RPE). Only applied when the device reports PlatformErase capability.
+          description: Enable or disable Remote Platform Erase (RPE). On unsupported devices, false is ignored and true returns 400 before changing other settings.
     SetAMTFeaturesResponse:
       type: string
       example:

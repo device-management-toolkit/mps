@@ -278,13 +278,53 @@ describe('set amt features', () => {
 
     it('returns 400 when device does not support RPE', async () => {
       req.body.rpe = true
+      req.body.enableSOL = false
+      req.body.userConsent = 'kvm'
       getBootCapsSpy.mockResolvedValue({ Body: { AMT_BootCapabilities: { PlatformErase: 0 } } })
 
       await setAMTFeatures(req, resSpy)
 
       expect(resSpy.status).toHaveBeenCalledWith(400)
+      expect(setRedirectionServiceSpy).not.toHaveBeenCalled()
+      expect(setKvmRedirectionSapSpy).not.toHaveBeenCalled()
+      expect(putRedirectionServiceSpy).not.toHaveBeenCalled()
+      expect(putIpsOptInServiceSpy).not.toHaveBeenCalled()
       expect(setRPESpy).not.toHaveBeenCalled()
       expect(bootServiceStateChangeSpy).not.toHaveBeenCalled()
+    })
+
+    it.each([true, false])('updates SOL to %s when unsupported RPE is disabled', async (enableSOL) => {
+      req.body.rpe = false
+      req.body.enableSOL = enableSOL
+      getBootCapsSpy.mockResolvedValue({ Body: { AMT_BootCapabilities: { PlatformErase: 0 } } })
+      redirectionSpy.mockResolvedValue({
+        AMT_RedirectionService: {
+          EnabledState: enableSOL
+            ? AMT_REDIRECTION_SERVICE_ENABLE_STATE.Disabled
+            : AMT_REDIRECTION_SERVICE_ENABLE_STATE.Enabled,
+          ListenerEnabled: true
+        }
+      })
+
+      await setAMTFeatures(req, resSpy)
+
+      expect(resSpy.status).toHaveBeenCalledWith(200)
+      expect(setRedirectionServiceSpy).toHaveBeenCalledWith(enableSOL ? 32770 : 32768)
+      expect(putRedirectionServiceSpy).toHaveBeenCalled()
+      expect(setRPESpy).not.toHaveBeenCalled()
+      expect(bootServiceStateChangeSpy).not.toHaveBeenCalled()
+    })
+
+    it('updates OCR when unsupported RPE is disabled', async () => {
+      req.body.rpe = false
+      req.body.ocr = true
+      getBootCapsSpy.mockResolvedValue({ Body: { AMT_BootCapabilities: { PlatformErase: 0 } } })
+
+      await setAMTFeatures(req, resSpy)
+
+      expect(resSpy.status).toHaveBeenCalledWith(200)
+      expect(setRPESpy).not.toHaveBeenCalled()
+      expect(bootServiceStateChangeSpy).toHaveBeenCalledWith(32769)
     })
   })
 

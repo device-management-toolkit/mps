@@ -39,6 +39,18 @@ export async function setAMTFeatures(req: Request<{ guid: string }>, res: Respon
 
     MqttProvider.publishEvent('request', ['AMT_SetFeatures'], messages.AMT_FEATURES_SET_REQUESTED, guid)
 
+    let rpeDesired: boolean | undefined
+    if (payload.rpe !== undefined) {
+      const bootCaps = await req.deviceAction.getBootCapabilities()
+      const platformEraseCaps = bootCaps.Body?.AMT_BootCapabilities?.PlatformErase ?? 0
+      if (platformEraseCaps === 0 && payload.rpe) {
+        throw new MPSValidationError('Device does not support Remote Platform Erase', 400)
+      }
+      if (platformEraseCaps !== 0) {
+        rpeDesired = !!payload.rpe
+      }
+    }
+
     const amtRedirectionResponse = await req.deviceAction.getRedirectionService()
     const optServiceResponse = await req.deviceAction.getIpsOptInService()
     const kvmRedirectionResponse = await req.deviceAction.getKvmRedirectionSap()
@@ -104,14 +116,7 @@ export async function setAMTFeatures(req: Request<{ guid: string }>, res: Respon
     // to prevent concurrent boot-configuration requests from interleaving.
     await req.deviceAction.withDeviceLock(async () => {
       // Configure Remote Platform Erase (RPE) — PUT must run BEFORE BootServiceStateChange.
-      let rpeDesired: boolean | undefined
-      if (payload.rpe !== undefined) {
-        const bootCaps = await req.deviceAction.getBootCapabilities()
-        const platformEraseCaps = bootCaps.Body?.AMT_BootCapabilities?.PlatformErase ?? 0
-        if (platformEraseCaps === 0) {
-          throw new MPSValidationError('Device does not support Remote Platform Erase', 400)
-        }
-        rpeDesired = !!payload.rpe
+      if (rpeDesired !== undefined) {
         await req.deviceAction.setRPE(rpeDesired)
       }
 
