@@ -68,7 +68,7 @@
     "@types/ws": "^8.18.2",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.16.0",
-    "eslint-config-prettier": "^10.1.9",
+    "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-license-header": "^0.9.0",
     "genversion": "^3.2.0",
     "prettier-config-standard": "^7.0.0",
