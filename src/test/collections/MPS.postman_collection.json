@@ -3274,6 +3274,7 @@
           ],
           "request": {
             "method": "POST",
+            "description": "On devices without RPE support, rpe false is ignored and rpe true returns 400 before changing other settings.",
             "header": [],
             "body": {
               "mode": "raw",
