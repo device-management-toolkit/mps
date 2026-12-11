@@ -1,3 +1,10 @@
+## [2.38.2](https://github.com/device-management-toolkit/mps/compare/v2.38.1...v2.38.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **api:** handle RPE requests on unsupported devices ([#2800](https://github.com/device-management-toolkit/mps/issues/2800)) ([95ff841](https://github.com/device-management-toolkit/mps/commit/95ff84123d2a78f92829f87c150f8b5be3bd8228))
+
 ## [2.38.1](https://github.com/device-management-toolkit/mps/compare/v2.38.0...v2.38.1) (2026-12-10)
 
 
