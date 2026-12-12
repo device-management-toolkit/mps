@@ -67,5 +67,6 @@
   "power_state_refresh_jitter": 60,
   "power_state_max_concurrent": 20,
   "timeout_ms_default": "10000",
-  "cira_window_size": 81920
+  "cira_window_size": 81920,
+  "secrets_tenant_partition": false
 }
