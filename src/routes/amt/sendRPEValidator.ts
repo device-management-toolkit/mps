@@ -3,28 +3,49 @@
  * SPDX-License-Identifier: Apache-2.0
  **********************************************************************/
 
-import { body } from 'express-validator'
-import { MAX_SSD_PASSWORD_LENGTH } from './rpeConstants.js'
+import { AMT } from '@device-management-toolkit/wsman-messages'
+import { body, type ValidationChain } from 'express-validator'
 
-export const sendRPEValidator = (): any => [
-  body('secureEraseAllSSDs').optional().isBoolean({ strict: true }).withMessage('secureEraseAllSSDs must be a boolean'),
-  body('tpmClear').optional().isBoolean({ strict: true }).withMessage('tpmClear must be a boolean'),
-  body('restoreBIOSToEOM').optional().isBoolean({ strict: true }).withMessage('restoreBIOSToEOM must be a boolean'),
-  body('unconfigureCSME').optional().isBoolean({ strict: true }).withMessage('unconfigureCSME must be a boolean'),
-  body('ssdPassword').optional().isString().withMessage('ssdPassword must be a string'),
-  body().custom((value) => {
-    const { secureEraseAllSSDs, tpmClear, restoreBIOSToEOM, unconfigureCSME } = value
-    if (!secureEraseAllSSDs && !tpmClear && !restoreBIOSToEOM && !unconfigureCSME) {
-      throw new Error('At least one erase option must be enabled')
-    }
-    return true
-  }),
-  body('ssdPassword')
-    .optional()
-    .custom((value: string) => {
-      if (typeof value === 'string' && new TextEncoder().encode(value).length > MAX_SSD_PASSWORD_LENGTH) {
-        throw new Error(`SSD password must not exceed ${MAX_SSD_PASSWORD_LENGTH} bytes`)
+const { RPEMaxSizes } = AMT
+
+export const sendRPEValidator = (): ValidationChain[] => [
+  body('secureEraseAllSSDs')
+    .optional({ values: 'null' })
+    .isBoolean({ strict: true })
+    .withMessage('secureEraseAllSSDs must be a boolean'),
+  body('tpmClear').optional({ values: 'null' }).isBoolean({ strict: true }).withMessage('tpmClear must be a boolean'),
+  body('restoreBIOSToEOM')
+    .optional({ values: 'null' })
+    .isBoolean({ strict: true })
+    .withMessage('restoreBIOSToEOM must be a boolean'),
+  body('unconfigureCSME')
+    .optional({ values: 'null' })
+    .isBoolean({ strict: true })
+    .withMessage('unconfigureCSME must be a boolean'),
+  body()
+    .custom((value) => {
+      const { secureEraseAllSSDs, tpmClear, restoreBIOSToEOM, unconfigureCSME } = value
+      if (!secureEraseAllSSDs && !tpmClear && !restoreBIOSToEOM && !unconfigureCSME) {
+        throw new Error('At least one erase option must be enabled')
       }
       return true
     })
+    .hide(),
+  ...[
+    { field: 'ssdPassword', name: 'SSD password', maxBytes: RPEMaxSizes.SSDMasterPassword },
+    { field: 'psid', name: 'PSID', maxBytes: RPEMaxSizes.PSID }
+  ].map(({ field, name, maxBytes }) =>
+    body(field)
+      .optional({ values: 'null' })
+      .hide()
+      .isString()
+      .withMessage(`${field} must be a string`)
+      .bail()
+      .custom((value: string, { req }) => {
+        if (req.body.secureEraseAllSSDs === true && Buffer.byteLength(value, 'utf8') > maxBytes) {
+          throw new Error(`${name} must not exceed ${maxBytes} bytes`)
+        }
+        return true
+      })
+  )
 ]

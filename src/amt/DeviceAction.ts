@@ -8,7 +8,12 @@ import { type Selector } from '@device-management-toolkit/wsman-messages/WSMan.j
 import { logger, messages } from '../logging/index.js'
 import { Certificates, OCRData, type CIRASocket } from '../models/models.js'
 import { type CIRAHandler } from './CIRAHandler.js'
-import { BOOT_SERVICE_STATE_BOTH_OFF, BOOT_SERVICE_STATE_RPE_ONLY } from '../routes/amt/rpeConstants.js'
+import {
+  BOOT_SERVICE_STATE_BOTH_OFF,
+  BOOT_SERVICE_STATE_RPE_ONLY,
+  PLATFORM_ERASE_ALL_SSDS
+} from '../routes/amt/rpeConstants.js'
+import { MPSValidationError } from '../utils/MPSValidationError.js'
 
 // Per-device mutex registry. Keyed by the CIRASocket instance (one per device
 // connection) so that concurrent requests to the same device are serialized for
@@ -252,14 +257,27 @@ export class DeviceAction {
     logger.silly(`setRPE ${messages.COMPLETE}`)
   }
 
-  async sendRPE(eraseMask: number, ssdPassword?: string): Promise<void> {
+  async sendRPE(eraseMask: number, { ssdPassword, psid }: { ssdPassword?: string; psid?: string } = {}): Promise<void> {
+    // CSME sentinel bit: 0x10000 maps to ConfigurationDataReset, not a hardware erase target
+    const CSME_BIT = 0x10000
+    const wantCSMEReset = (eraseMask & CSME_BIT) !== 0
+    const tlvMask = (eraseMask & ~CSME_BIT) >>> 0
+
+    // Encode before taking the lock so invalid credentials fail before any device state changes.
+    let uefiParameters: Pick<AMT.Models.BootSettingData, 'UefiBootParametersArray' | 'UefiBootNumberOfParams'> = {}
+    if (tlvMask !== 0) {
+      try {
+        uefiParameters = this.amt.BootSettingData.CreateRPEParameters(
+          tlvMask,
+          (tlvMask & PLATFORM_ERASE_ALL_SSDS) !== 0 ? { psid, ssdPassword } : {}
+        )
+      } catch (error) {
+        throw new MPSValidationError((error as Error).message, 400)
+      }
+    }
+
     await this.withDeviceLock(async () => {
       logger.silly(`sendRPE ${messages.REQUEST}`)
-
-      // CSME sentinel bit: 0x10000 maps to ConfigurationDataReset, not a hardware erase target
-      const CSME_BIT = 0x10000
-      const wantCSMEReset = (eraseMask & CSME_BIT) !== 0
-      const tlvMask = eraseMask & ~CSME_BIT
 
       const xmlIdleMode = this.cim.BootService.RequestStateChange(BOOT_SERVICE_STATE_BOTH_OFF)
       const idleResult = await this.ciraHandler.Send(this.ciraSocket, xmlIdleMode)
@@ -315,38 +333,16 @@ export class DeviceAction {
         UseIDER: false,
         UseSOL: false,
         UseSafeMode: false,
-        UserPasswordBypass: false
+        UserPasswordBypass: false,
+        ...uefiParameters
       }
-
-      if (tlvMask !== 0) {
-        // AMT RPE expects an Intel TLV payload for erase targets.
-        // Parameter format: [vendor:0x8086][type:1][len:4][value:eraseMask]
-        const buf = Buffer.alloc(12)
-        buf.writeUInt16LE(0x8086, 0)
-        buf.writeUInt16LE(1, 2)
-        buf.writeUInt32LE(4, 4)
-        buf.writeUInt32LE(tlvMask, 8)
-        putBody.UefiBootParametersArray = buf.toString('base64')
-        putBody.UefiBootNumberOfParams = 1
-
-        if (ssdPassword != null && ssdPassword !== '') {
-          putBody.RSEPassword = ssdPassword
-        }
-      } else {
-        delete putBody.UefiBootParametersArray
-        delete putBody.UefiBootNumberOfParams
-      }
-
-      // Remove conflicting schema variants and read-only fields if present.
-      delete putBody.UEFIBootParametersArray
-      delete putBody.UEFIBootNumberOfParams
-      delete putBody.RPEEnabled
-      delete putBody.OptionsCleared
-      delete putBody.BIOSLastStatus
 
       const xmlPut = this.amt.BootSettingData.Put(putBody as AMT.Models.BootSettingData)
       if (process.env.MPS_RPE_LOG_REDACTED_XML != null && process.env.MPS_RPE_LOG_REDACTED_XML !== '') {
-        const redactedXml = xmlPut.replace(/(<h:RSEPassword>)([\s\S]*?)(<\/h:RSEPassword>)/g, '$1***$3')
+        const redactedXml = xmlPut.replace(
+          /(<h:UefiBootParametersArray>)[\s\S]*?(<\/h:UefiBootParametersArray>)/g,
+          '$1***$2'
+        )
         logger.info(`sendRPE BootSettingData PUT XML (redacted): ${redactedXml}`)
       }
       const putResult = await this.ciraHandler.Send(this.ciraSocket, xmlPut)
