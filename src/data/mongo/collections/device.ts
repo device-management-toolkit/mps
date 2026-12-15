@@ -7,6 +7,7 @@ import { type Db, type Collection, type WithId, type OptionalId } from 'mongodb'
 import { type Device } from '../../../models/models.js'
 import { type IDeviceTable } from '../../../interfaces/IDeviceTable.js'
 import { DefaultSkip, DefaultTop } from '../../../utils/constants.js'
+import { type DeviceOrderBy, deviceHostnameSortPipeline, deviceOrderByMongoSort } from '../../../utils/deviceOrderBy.js'
 
 export class MongoDeviceTable implements IDeviceTable {
   private readonly db: Db
@@ -28,13 +29,10 @@ export class MongoDeviceTable implements IDeviceTable {
   async get(
     limit: string = DefaultTop.toString(),
     offset: string = DefaultSkip.toString(),
-    tenantId = ''
+    tenantId = '',
+    orderBy?: DeviceOrderBy
   ): Promise<Device[]> {
-    return this.collection
-      .find({ tenantId })
-      .skip(parseInt(offset, 10))
-      .limit(parseInt(limit, 10))
-      .toArray() as unknown as WithId<Device>[]
+    return await this.list({ tenantId }, limit, offset, orderBy)
   }
 
   async getById(id: string, tenantId = ''): Promise<Device> {
@@ -82,14 +80,32 @@ export class MongoDeviceTable implements IDeviceTable {
     method: string,
     top: string = DefaultTop.toString(),
     skip: string = DefaultSkip.toString(),
-    tenantId = ''
+    tenantId = '',
+    orderBy?: DeviceOrderBy
   ): Promise<WithId<Device>[]> {
     const query = method === 'AND' ? { tags: { $all: tags }, tenantId } : { tags: { $in: tags }, tenantId }
-    return this.collection
-      .find(query)
-      .skip(parseInt(skip, 10))
-      .limit(parseInt(top, 10))
-      .toArray() as unknown as WithId<Device>[]
+    return await this.list(query, top, skip, orderBy)
+  }
+
+  // One page of devices in the requested order. Host name order runs as an aggregation on a
+  // lowercased copy of the field; every other order is a plain find. Without an order the find
+  // stays unsorted, as before $orderby existed, so it adds no unindexed sort.
+  private async list(
+    query: Record<string, unknown>,
+    limit: string,
+    offset: string,
+    orderBy?: DeviceOrderBy
+  ): Promise<WithId<Device>[]> {
+    if (orderBy?.field === 'hostname') {
+      return (await this.collection
+        .aggregate(deviceHostnameSortPipeline(query, orderBy.descending, parseInt(limit, 10), parseInt(offset, 10)))
+        .toArray()) as unknown as WithId<Device>[]
+    }
+    const cursor =
+      orderBy == null
+        ? this.collection.find(query)
+        : this.collection.find(query, { sort: deviceOrderByMongoSort(orderBy) })
+    return cursor.skip(parseInt(offset, 10)).limit(parseInt(limit, 10)).toArray() as unknown as WithId<Device>[]
   }
 
   async getByFriendlyName(friendlyName: string, tenantId = ''): Promise<Device[]> {

@@ -40,13 +40,22 @@ describe('Device queries over HTTP', () => {
       status: 200,
       body: { data: [connected, disconnected], totalCount: 2 }
     })
-    expect(get).toHaveBeenCalledWith('5', '2', 'tenant-a')
+    expect(get).toHaveBeenCalledWith('5', '2', 'tenant-a', undefined)
     expect(getCount).toHaveBeenCalledWith('tenant-a')
   })
 
   it('preserves omitted pagination for the database defaults', async () => {
     expect(await request(app, '/devices')).toEqual({ status: 200, body: [connected, disconnected] })
-    expect(get).toHaveBeenCalledWith(undefined, undefined, 'tenant-a')
+    expect(get).toHaveBeenCalledWith(undefined, undefined, 'tenant-a', undefined)
+  })
+
+  it.each([
+    ['hostname%20desc', { field: 'hostname', descending: true }],
+    ['connectionStatus', { field: 'connectionStatus', descending: false }],
+    ['guid+asc', { field: 'guid', descending: false }]
+  ])('passes $orderby=%s to the database', async (value, orderBy) => {
+    expect((await request(app, `/devices?$orderby=${value}`)).status).toBe(200)
+    expect(get).toHaveBeenCalledWith(undefined, undefined, 'tenant-a', orderBy)
   })
 
   it.each([0, 1])('filters devices with status=%s', async (status) => {
@@ -60,7 +69,10 @@ describe('Device queries over HTTP', () => {
     '$top=-1',
     '$skip=invalid',
     '$count=invalid',
-    'status=2'
+    'status=2',
+    '$orderby=password',
+    '$orderby=hostname%20sideways',
+    '$orderby=hostname&$orderby=guid'
   ])('rejects invalid query %s', async (query) => {
     expect((await request(app, `/devices?${query}`)).status).toBe(400)
     expect(get).not.toHaveBeenCalled()

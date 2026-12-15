@@ -5,8 +5,15 @@
 
 import { type Device } from '../models/models.js'
 import { type ITable } from './ITable.js'
+import { type DeviceOrderBy } from '../utils/deviceOrderBy.js'
 
 export interface IDeviceTable extends ITable<Device> {
+  get: (
+    limit: number | string,
+    offset: number | string,
+    tenantId?: string,
+    orderBy?: DeviceOrderBy
+  ) => Promise<Device[]>
   getConnectedDevices: (tenantId?: string) => Promise<number>
   getDistinctTags: (tenantId?: string) => Promise<string[]>
   getByTags: (
@@ -14,7 +21,8 @@ export interface IDeviceTable extends ITable<Device> {
     method: string,
     limit: number | string,
     offset: number | string,
-    tenantId?: string
+    tenantId?: string,
+    orderBy?: DeviceOrderBy
   ) => Promise<Device[]>
   getByFriendlyName: (hostname: string, tenantId?: string) => Promise<Device[]>
   getByHostname: (hostname: string, tenantId?: string) => Promise<Device[]>
