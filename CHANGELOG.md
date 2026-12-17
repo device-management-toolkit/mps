@@ -1,3 +1,13 @@
+# [3.0.0](https://github.com/device-management-toolkit/mps/compare/v2.39.0...v3.0.0) (2026-12-17)
+
+
+* feat(cira)!: add AMT 12 cipher compatibility and set the 4096-bit leaf as default ([#2755](https://github.com/device-management-toolkit/mps/issues/2755)) ([06723b1](https://github.com/device-management-toolkit/mps/commit/06723b1ed954377d477fe17f172ae73f80719b7e)), closes [#2760](https://github.com/device-management-toolkit/mps/issues/2760)
+
+
+### BREAKING CHANGES
+
+* the default minVersion is now TLSv1.2, the configured minVersion and ciphers override the values stored in Vault,  AES128-GCM-SHA256 is added to the cipher list by default, and new deployments generate a 4096-bit leaf by default (AMT 11 needs mps_cert_key_size: 2048).
+
 # [2.39.0](https://github.com/device-management-toolkit/mps/compare/v2.38.2...v2.39.0) (2026-12-17)
 
 
