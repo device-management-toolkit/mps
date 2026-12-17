@@ -1,3 +1,10 @@
+# [2.39.0](https://github.com/device-management-toolkit/mps/compare/v2.38.2...v2.39.0) (2026-12-17)
+
+
+### Features
+
+* **api:** add $orderby to the device list ([#2808](https://github.com/device-management-toolkit/mps/issues/2808)) ([c36a511](https://github.com/device-management-toolkit/mps/commit/c36a511e962633f816babe71cf0493ce843a882d))
+
 ## [2.38.2](https://github.com/device-management-toolkit/mps/compare/v2.38.1...v2.38.2) (2026-12-11)
 
 
