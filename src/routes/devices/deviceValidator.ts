@@ -5,6 +5,7 @@
 
 import { check, query } from 'express-validator'
 import { type RequestHandler } from 'express'
+import { parseDeviceOrderBy } from '../../utils/deviceOrderBy.js'
 
 // Express 5 reparses query parameters on every access. Retain one object so
 // pagination, count and status sanitizers remain visible to route handlers.
@@ -60,7 +61,11 @@ export const odataValidator = (): any => [
     .optional()
     .isBoolean()
     .withMessage('To return total number of records in result set should be boolean')
-    .toBoolean()
+    .toBoolean(),
+  query('$orderby')
+    .optional()
+    .custom((value) => parseDeviceOrderBy(value) !== null)
+    .withMessage('$orderby should be hostname, guid or connectionStatus, optionally followed by asc or desc')
 ]
 
 export const metadataQueryValidator = (): any => [

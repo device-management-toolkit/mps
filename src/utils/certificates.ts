@@ -20,6 +20,7 @@ import {
   type configType
 } from '../models/Config.js'
 import forge from 'node-forge'
+import { X509Certificate } from 'node:crypto'
 import { type ISecretManagerService } from '../interfaces/ISecretManagerService.js'
 import { DEFAULT_MPS_CERT_KEY_SIZE, ALLOWED_MPS_CERT_KEY_SIZES } from './constants.js'
 
@@ -44,6 +45,93 @@ export function getPemKeySize(pem: string | string[] | undefined): number | null
   } catch (error) {
     return null
   }
+}
+
+export const SECURE_MPS_CIPHERS = [
+  'ECDHE-ECDSA-AES256-GCM-SHA384',
+  'ECDHE-RSA-AES256-GCM-SHA384',
+  'DHE-RSA-AES256-GCM-SHA384',
+  'TLS_AES_256_GCM_SHA384',
+  'TLS_AES_128_GCM_SHA256'
+].join(':')
+export const LEGACY_SUPPORT_CIPHERS = 'HIGH:!aNULL:!eNULL:!EXPORT:!DES:!RC4:!MD5:!PSK:!SRP:!CAMELLIA:@SECLEVEL=0'
+// Cipher AMT 12 needs for CIRA; appended when legacy_compatible_ciphers is enabled
+export const AMT12_CIPHER = 'AES128-GCM-SHA256'
+export const DEFAULT_MPS_TLS_MIN_VERSION = 'TLSv1.2'
+const MPS_TLS_VERSIONS = [
+  'TLSv1',
+  'TLSv1.1',
+  'TLSv1.2',
+  'TLSv1.3'
+]
+
+// TLS version and cipher list MPS applies to CIRA connections, built from the configuration only.
+// A configured ciphers list wins; otherwise TLS 1.2+ uses the strong list and TLS 1.0/1.1 the permissive one.
+export function resolveMpsTlsPolicy(tlsConfig: Partial<mpsConfigType> | undefined): {
+  minVersion: string
+  ciphers: string
+} {
+  const minVersion = tlsConfig?.minVersion ?? DEFAULT_MPS_TLS_MIN_VERSION
+  if (!MPS_TLS_VERSIONS.includes(minVersion)) {
+    throw new Error(`Invalid MPS TLS minVersion: ${minVersion}`)
+  }
+  let ciphers: string =
+    tlsConfig?.ciphers ||
+    (minVersion === 'TLSv1.2' || minVersion === 'TLSv1.3' ? SECURE_MPS_CIPHERS : LEGACY_SUPPORT_CIPHERS)
+  if (tlsConfig?.legacy_compatible_ciphers !== false && !ciphers.split(':').includes(AMT12_CIPHER)) {
+    ciphers = `${ciphers}:${AMT12_CIPHER}`
+  }
+  return { minVersion, ciphers }
+}
+
+const PEM_BEGIN = '-----BEGIN CERTIFICATE-----'
+const PEM_END = '-----END CERTIFICATE-----'
+
+// Splits PEM text into its certificate blocks with a linear scan (no regex backtracking on untrusted input)
+function splitPemCertificates(text: string): string[] {
+  const blocks: string[] = []
+  let position = 0
+  for (;;) {
+    const start = text.indexOf(PEM_BEGIN, position)
+    if (start < 0) break
+    const end = text.indexOf(PEM_END, start + PEM_BEGIN.length)
+    if (end < 0) break
+    position = end + PEM_END.length
+    blocks.push(text.slice(start, position))
+  }
+  return blocks
+}
+
+export function getRootKeySize(ca: string | string[], ciraChain: string): number | null {
+  const parseCertificates = (value: string | string[]): X509Certificate[] =>
+    (Array.isArray(value) ? value : [value])
+      .filter((entry): entry is string => typeof entry === 'string')
+      .flatMap(splitPemCertificates)
+      .map((pem) => new X509Certificate(pem))
+
+  try {
+    const chain = parseCertificates(ciraChain)
+    if (chain.length === 0) return null
+    const candidates = [...chain.slice(1), ...parseCertificates(ca)]
+    const pending = [chain[0]]
+    const visited = new Set<string>()
+    while (pending.length > 0) {
+      const cert = pending.pop()
+      if (visited.has(cert.fingerprint256)) continue
+      visited.add(cert.fingerprint256)
+      if (cert.ca && cert.checkIssued(cert) && cert.verify(cert.publicKey)) {
+        return cert.publicKey.asymmetricKeyDetails?.modulusLength ?? null
+      }
+      for (const issuer of candidates) {
+        if (issuer.ca && cert.checkIssued(issuer) && cert.verify(issuer.publicKey)) {
+          pending.push(issuer)
+        }
+      }
+    }
+  } catch {
+    return null
+  }
+  return null
 }
 
 export class Certificates {
@@ -204,33 +292,12 @@ export class Certificates {
     const mpsPrivateKey = forge.pki.privateKeyToPem(mpsCertAndKey.key)
 
     // Set MPS TLS Configuration
-    const secureCiphers = [
-      'ECDHE-ECDSA-AES256-GCM-SHA384',
-      'ECDHE-RSA-AES256-GCM-SHA384',
-      'DHE-RSA-AES256-GCM-SHA384',
-      'TLS_AES_256_GCM_SHA384',
-      'TLS_AES_128_GCM_SHA256'
-    ].join(':')
-    const legacySupportCiphers = 'HIGH:!aNULL:!eNULL:!EXPORT:!DES:!RC4:!MD5:!PSK:!SRP:!CAMELLIA:@SECLEVEL=0'
-    let mpsConfig: mpsConfigType
-    if (this.config.mps_tls_config.minVersion === 'TLSv1.2' || this.config.mps_tls_config.minVersion === 'TLSv1.3') {
-      mpsConfig = {
-        cert: mpsCertificate,
-        key: mpsPrivateKey,
-        minVersion: this.config.mps_tls_config.minVersion,
-        requestCert: true,
-        rejectUnauthorized: false,
-        ciphers: secureCiphers
-      }
-    } else {
-      mpsConfig = {
-        cert: mpsCertificate,
-        key: mpsPrivateKey,
-        minVersion: this.config.mps_tls_config.minVersion,
-        requestCert: true,
-        rejectUnauthorized: false,
-        ciphers: legacySupportCiphers
-      }
+    const mpsConfig: mpsConfigType = {
+      cert: mpsCertificate,
+      key: mpsPrivateKey,
+      ...resolveMpsTlsPolicy(this.config.mps_tls_config),
+      requestCert: true,
+      rejectUnauthorized: false
     }
     // Set WebServer TLS Configuration
     const webConfig: webConfigType = { ca: rootCertificate, cert: mpsCertificate, key: mpsPrivateKey }

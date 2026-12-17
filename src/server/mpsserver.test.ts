@@ -81,10 +81,11 @@ describe('MPS Server', function () {
       on: vi.fn(),
       addListener: vi.fn(),
       getPeerCertificate: vi.fn(),
+      getCertificate: vi.fn().mockReturnValue({ bits: 3072 }),
       getProtocol: vi.fn().mockReturnValue('TLSv1.2'),
-      getCipher: vi.fn().mockReturnValue({ name: 'ECDHE-RSA-AES256-GCM-SHA384' }),
-      remoteAddress: '10.0.0.5',
-      remotePort: 50123
+      getCipher: vi.fn().mockReturnValue({ name: 'AES128-GCM-SHA256' }),
+      remoteAddress: '192.0.2.1',
+      remotePort: 12345
     } as any
     delete devices['123']
     mps = new MPSServer(certs, db, secrets)
@@ -241,8 +242,20 @@ describe('MPS Server', function () {
     expect(socket.tag).toBeDefined()
     expect(addHandlersSpy).toHaveBeenCalledWith(socket)
     expect(infoSpy).toHaveBeenCalledWith(
-      `${messages.MPS_CIRA_TLS_CONNECTION}: device=10.0.0.5:50123, server certificate=3072-bit, protocol=TLSv1.2, cipher=ECDHE-RSA-AES256-GCM-SHA384`
+      expect.stringContaining(
+        'device=192.0.2.1:12345, server certificate=3072-bit, protocol=TLSv1.2, cipher=AES128-GCM-SHA256'
+      )
     )
+  })
+  it('should warn with the TLS alert details on handshake failure', () => {
+    const warnSpy = vi.spyOn(logger, 'warn')
+    const error = Object.assign(new Error('ssl alert number 42'), {
+      code: 'ERR_SSL_SSLV3_ALERT_BAD_CERTIFICATE',
+      reason: 'sslv3 alert bad certificate'
+    })
+    mps.server.emit('tlsClientError', error, socket)
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('code=ERR_SSL_SSLV3_ALERT_BAD_CERTIFICATE'))
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('ssl alert number 42'))
   })
   it('should log the alert code and server key size when a device rejects the TLS handshake', () => {
     const warnSpy = vi.spyOn(logger, 'warn')
@@ -253,14 +266,14 @@ describe('MPS Server', function () {
     })
     mps.onTLSClientError(err, socket)
     expect(warnSpy).toHaveBeenCalledWith(
-      `${messages.MPS_CIRA_TLS_HANDSHAKE_FAILED}: device=10.0.0.5:50123, code=ERR_SSL_TLSV1_ALERT_HANDSHAKE_FAILURE, reason=tlsv1 alert handshake failure, server certificate=3072-bit`
+      `${messages.MPS_CIRA_TLS_HANDSHAKE_FAILED}: device=192.0.2.1:12345, code=ERR_SSL_TLSV1_ALERT_HANDSHAKE_FAILURE, reason=tlsv1 alert handshake failure, server certificate=3072-bit`
     )
   })
   it('should report unknown values when the TLS error has no code and the key size is unreadable', () => {
     const warnSpy = vi.spyOn(logger, 'warn')
     mps.onTLSClientError(new Error('socket hang up'), socket)
     expect(warnSpy).toHaveBeenCalledWith(
-      `${messages.MPS_CIRA_TLS_HANDSHAKE_FAILED}: device=10.0.0.5:50123, code=unknown, reason=socket hang up, server certificate=unknown-bit`
+      `${messages.MPS_CIRA_TLS_HANDSHAKE_FAILED}: device=192.0.2.1:12345, code=unknown, reason=socket hang up, server certificate=unknown-bit`
     )
   })
   it('should log a bare TCP reset at debug, with an unknown address, instead of warning', () => {

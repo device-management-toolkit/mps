@@ -86,7 +86,7 @@ beforeEach(() => {
 async function run200WithCount(expected: DataWithCount): Promise<void> {
   req.query.$count = true
   await getAllDevices(req, res)
-  expect(getSpy).toHaveBeenCalledWith(req.query.$top, req.query.$skip, req.tenantId)
+  expect(getSpy).toHaveBeenCalledWith(req.query.$top, req.query.$skip, req.tenantId, undefined)
   expect(getCountSpy).toHaveBeenCalledWith(req.tenantId)
   expect(statusSpy).toHaveBeenCalledWith(200)
   expect(jsonSpy).toHaveBeenCalledWith(expected)
@@ -170,7 +170,7 @@ describe('getAll', () => {
   )
   it('should return 200 with devices as a list', async () => {
     await run200WithoutCount(allDevices)
-    expect(getSpy).toHaveBeenCalledWith(req.query.$top, req.query.$skip, req.tenantId)
+    expect(getSpy).toHaveBeenCalledWith(req.query.$top, req.query.$skip, req.tenantId, undefined)
   })
   it('should get by hostname', async () => {
     req.query.hostname = mockDevice.hostname
@@ -198,7 +198,7 @@ describe('getAll', () => {
     const expected = [mockDevice]
     const spy = vi.spyOn(req.db.devices, 'getByTags').mockResolvedValue(expected)
     await run200WithoutCount(expected)
-    expect(spy).toHaveBeenCalledWith(tags, method, req.query.$top, req.query.$skip, req.tenantId)
+    expect(spy).toHaveBeenCalledWith(tags, method, req.query.$top, req.query.$skip, req.tenantId, undefined)
   })
   it('should return 500 on error', async () => {
     getSpy.mockRejectedValue(new Error('expected this'))

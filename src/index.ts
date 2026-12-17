@@ -6,7 +6,13 @@
 import { processServiceConfigs, waitForServiceManager } from './consul/serviceManager.js'
 import { logger } from './logging/index.js'
 import { type configType, type certificatesType } from './models/Config.js'
-import { Certificates, CertificateStartupError } from './utils/certificates.js'
+import {
+  Certificates,
+  CertificateStartupError,
+  getPemKeySize,
+  getRootKeySize,
+  resolveMpsTlsPolicy
+} from './utils/certificates.js'
 import { web, mps } from './utils/tlsConfiguration.js'
 import { parseValue } from './utils/parseEnvValue.js'
 import rc from 'rc'
@@ -201,6 +207,18 @@ export function loadConfig(config: any): configType {
     config.mps_tls_config.mps_cert_key_size = DEFAULT_MPS_CERT_KEY_SIZE
   }
 
+  // legacy_compatible_ciphers defaults to true; only an explicit false (or "false" from an env var) disables it
+  const legacyCiphers = config.mps_tls_config.legacy_compatible_ciphers
+  const legacyCiphersText = String(legacyCiphers).toLowerCase()
+  if (legacyCiphers === false || (typeof legacyCiphers === 'string' && legacyCiphersText === 'false')) {
+    config.mps_tls_config.legacy_compatible_ciphers = false
+  } else {
+    if (legacyCiphers != null && legacyCiphersText !== 'true') {
+      logger.warn(`Invalid mps_tls_config.legacy_compatible_ciphers value "${legacyCiphers}", using true`)
+    }
+    config.mps_tls_config.legacy_compatible_ciphers = true
+  }
+
   // mps_cert_reissue_enabled check in mps_tls_config: only an explicit true (or "true" from an env var) enables reissue
   const reissueEnabled = config.mps_tls_config.mps_cert_reissue_enabled
   if (reissueEnabled === true || String(reissueEnabled).toLowerCase() === 'true') {
@@ -312,6 +330,37 @@ export async function loadCertificates(secrets: ISecretManagerService): Promise<
       throw error
     }
   }
+  // The configuration decides the TLS version and ciphers at every start, also over the settings stored in MPSCerts.
+  // Only those two values change; the stored certificates and keys are used as they are.
+  // In file mode, private/mpstlsconfig.json is operator configuration too, so its values take precedence.
+  const configuredTls = Environment.Config.mps_tls_config
+  const fileTls =
+    !Environment.Config.generate_certificates && Environment.Config.cert_format !== 'raw'
+      ? certs.mps_tls_config
+      : undefined
+  const effective = resolveMpsTlsPolicy({
+    ...configuredTls,
+    minVersion: fileTls?.minVersion ?? configuredTls.minVersion,
+    ciphers: fileTls?.ciphers ?? configuredTls.ciphers
+  })
+  const stored = certs.mps_tls_config
+  if (
+    Environment.Config.generate_certificates &&
+    (stored.minVersion !== effective.minVersion || stored.ciphers !== effective.ciphers)
+  ) {
+    logger.warn(
+      `Stored MPS TLS settings differ from the configuration and are overridden: ` +
+        `minVersion ${stored.minVersion} -> ${effective.minVersion}, ciphers ${stored.ciphers} -> ${effective.ciphers}`
+    )
+  }
+  logger.info(
+    `MPS TLS policy: minVersion=${effective.minVersion}, legacy_compatible_ciphers=${Environment.Config.mps_tls_config.legacy_compatible_ciphers !== false}, ` +
+      `ciphers=${effective.ciphers}`
+  )
+  certs = { ...certs, mps_tls_config: { ...stored, ...effective } }
+  const leafSize = getPemKeySize(certs.mps_tls_config.cert)
+  const rootSize = getRootKeySize(certs.web_tls_config?.ca, certs.mps_tls_config.cert)
+  logger.info(`MPS certificate key sizes: leaf=${leafSize ?? 'unknown'} bits, root=${rootSize ?? 'unknown'} bits`)
   logger.debug('certs loaded..')
   return certs
 }

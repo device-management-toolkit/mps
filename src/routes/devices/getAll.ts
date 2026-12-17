@@ -8,9 +8,11 @@ import { logger, messages } from '../../logging/index.js'
 import { type DataWithCount } from '../../models/Config.js'
 import { type Request, type Response } from 'express'
 import { hideCachedPowerStateWhenDisabled } from '../../utils/powerStateCache.js'
+import { parseDeviceOrderBy } from '../../utils/deviceOrderBy.js'
 
 export async function getAllDevices(req: Request, res: Response): Promise<void> {
   const count: boolean = req.query.$count as any // converted in validator
+  const orderBy = parseDeviceOrderBy(req.query.$orderby) ?? undefined // checked in validator
   try {
     let list: Device[] = []
 
@@ -25,10 +27,11 @@ export async function getAllDevices(req: Request, res: Response): Promise<void> 
         req.query.method as string,
         req.query.$top as string,
         req.query.$skip as string,
-        req.tenantId
+        req.tenantId,
+        orderBy
       )
     } else {
-      list = await req.db.devices.get(req.query.$top as string, req.query.$skip as string, req.tenantId)
+      list = await req.db.devices.get(req.query.$top as string, req.query.$skip as string, req.tenantId, orderBy)
     }
     if (req.query.status != null) {
       list = list.filter((x) => {

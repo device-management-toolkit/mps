@@ -17,6 +17,7 @@ describe('MongoDeviceTable', () => {
     collection = {
       countDocuments: vi.fn(),
       find: vi.fn(),
+      aggregate: vi.fn(),
       findOne: vi.fn(),
       deleteOne: vi.fn(),
       insertOne: vi.fn(),
@@ -53,6 +54,69 @@ describe('MongoDeviceTable', () => {
     const result = await mongoDeviceTable.get('5', '10', 'someTenantId')
 
     expect(result).toEqual(mockData)
+    // No $orderby keeps the unsorted find used before sorting existed.
+    expect(collection.find).toHaveBeenCalledWith({ tenantId: 'someTenantId' })
+  })
+
+  it('should sort documents by hostname through an aggregation, never a collation', async () => {
+    const mockData = [{ guid: 'g1' }]
+    collection.aggregate.mockReturnValue({ toArray: vi.fn<any>().mockResolvedValue(mockData) } as any)
+
+    const result = await mongoDeviceTable.get('5', '10', 'someTenantId', { field: 'hostname', descending: true })
+
+    expect(result).toEqual(mockData)
+    expect(collection.find).not.toHaveBeenCalled()
+    expect(collection.aggregate).toHaveBeenCalledWith([
+      { $match: { tenantId: 'someTenantId' } },
+      { $addFields: { hostnameSortKey: { $toLower: '$hostname' } } },
+      { $sort: { hostnameSortKey: -1, guid: 1 } },
+      { $skip: 10 },
+      { $limit: 5 },
+      { $project: { hostnameSortKey: 0 } }
+    ])
+  })
+
+  it('should sort documents fetched by tags by hostname through an aggregation', async () => {
+    collection.aggregate.mockReturnValue({ toArray: vi.fn<any>().mockResolvedValue([]) } as any)
+
+    await mongoDeviceTable.getByTags(['tag1'], 'AND', '5', '0', 'someTenantId', {
+      field: 'hostname',
+      descending: false
+    })
+
+    expect(collection.aggregate).toHaveBeenCalledWith(
+      expect.arrayContaining([{ $match: { tags: { $all: ['tag1'] }, tenantId: 'someTenantId' } }])
+    )
+  })
+
+  it('should sort by guid when asked', async () => {
+    collection.find.mockReturnValue({
+      skip: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      toArray: vi.fn<any>().mockResolvedValue([])
+    } as any)
+
+    await mongoDeviceTable.get('5', '10', 'someTenantId', { field: 'guid', descending: true })
+
+    expect(collection.find).toHaveBeenCalledWith({ tenantId: 'someTenantId' }, { sort: { guid: -1 } })
+  })
+
+  it('should sort documents fetched by tags', async () => {
+    collection.find.mockReturnValue({
+      skip: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      toArray: vi.fn<any>().mockResolvedValue([])
+    } as any)
+
+    await mongoDeviceTable.getByTags(['tag1'], 'OR', '5', '10', 'someTenantId', {
+      field: 'connectionStatus',
+      descending: false
+    })
+
+    expect(collection.find).toHaveBeenCalledWith(
+      { tags: { $in: ['tag1'] }, tenantId: 'someTenantId' },
+      { sort: { connectionStatus: 1, guid: 1 } }
+    )
   })
 
   it('should fetch document by id and tenantId', async () => {

@@ -1497,6 +1497,13 @@ paths:
             type: boolean
           description: If set to true, return `totalCount` of devices with `data` array of devices
         - in: query
+          name: $orderby
+          required: false
+          schema:
+            type: string
+          example: 'hostname desc'
+          description: Sort order. One of hostname, guid or connectionStatus, optionally followed by asc or desc. When omitted, PostgreSQL returns guid ascending and MongoDB returns its natural order, so send $orderby=guid for stable paging on MongoDB. Host names sort case-insensitively (MongoDB folds only ASCII letters; PostgreSQL follows its locale), and guid breaks ties. Not applied to hostname or friendlyName lookups.
+        - in: query
           name: $skip
           required: false
           schema:
