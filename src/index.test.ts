@@ -295,22 +295,22 @@ describe('Index', () => {
       expect(result.mps_tls_config.mps_cert_key_size).toEqual(4096)
     })
 
-    it('should use default 2048 for invalid mps_tls_config.mps_cert_key_size', () => {
+    it('should use default 4096 for invalid mps_tls_config.mps_cert_key_size', () => {
       config.mps_tls_config = { mps_cert_key_size: 1024 }
       const result = indexFile.loadConfig(config)
-      expect(result.mps_tls_config.mps_cert_key_size).toEqual(2048)
+      expect(result.mps_tls_config.mps_cert_key_size).toEqual(4096)
     })
 
-    it('should use default 2048 for an empty mps_tls_config.mps_cert_key_size', () => {
+    it('should use default 4096 for an empty mps_tls_config.mps_cert_key_size', () => {
       config.mps_tls_config = { mps_cert_key_size: '' }
       const result = indexFile.loadConfig(config)
-      expect(result.mps_tls_config.mps_cert_key_size).toEqual(2048)
+      expect(result.mps_tls_config.mps_cert_key_size).toEqual(4096)
     })
 
-    it('should use default 2048 when mps_tls_config.mps_cert_key_size is not provided', () => {
+    it('should use default 4096 when mps_tls_config.mps_cert_key_size is not provided', () => {
       config.mps_tls_config = {}
       const result = indexFile.loadConfig(config)
-      expect(result.mps_tls_config.mps_cert_key_size).toEqual(2048)
+      expect(result.mps_tls_config.mps_cert_key_size).toEqual(4096)
     })
 
     it('defaults legacy ciphers to true and accepts a false environment value', () => {
@@ -565,7 +565,7 @@ describe('Index', () => {
       expect(stored.mps_tls_config.ciphers).toBe('ECDHE-RSA-AES256-GCM-SHA384')
       expect(result.web_tls_config.ca).toBe(stored.web_tls_config.ca)
       expect(result.root_key).toBe(stored.root_key)
-      expect(infoSpy).toHaveBeenCalledWith('MPS certificate key sizes: leaf=2048 bits, root=3072 bits')
+      expect(infoSpy).toHaveBeenCalledWith('MPS certificate key sizes: leaf=4096 bits, root=3072 bits')
       infoSpy.mockRestore()
     })
 
@@ -611,7 +611,7 @@ describe('Index', () => {
       const infoSpy = vi.spyOn(logger, 'info')
       try {
         await indexFile.loadCertificates(secretManager)
-        expect(infoSpy).toHaveBeenCalledWith('MPS certificate key sizes: leaf=2048 bits, root=unknown bits')
+        expect(infoSpy).toHaveBeenCalledWith('MPS certificate key sizes: leaf=4096 bits, root=unknown bits')
       } finally {
         infoSpy.mockRestore()
       }

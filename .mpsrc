@@ -35,7 +35,7 @@
     "minVersion": "TLSv1.2",
     "ciphers": null,
     "legacy_compatible_ciphers": true,
-    "mps_cert_key_size": 2048,
+    "mps_cert_key_size": 4096,
     "mps_cert_reissue_enabled": false,
     "secureOptions": [
       "SSL_OP_NO_SSLv2",
