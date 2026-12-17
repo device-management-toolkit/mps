@@ -159,7 +159,8 @@ export class MPSServer {
 
   // a handshake the device aborts (e.g. AMT 12 refusing a 3072-bit leaf) never reaches onTLSConnection, so log it here
   onTLSClientError = (err: Error & { code?: string; reason?: string }, socket: TLSSocket): void => {
-    const message = `${messages.MPS_CIRA_TLS_HANDSHAKE_FAILED}: device=${socket.remoteAddress ?? 'unknown'}:${socket.remotePort ?? 'unknown'}, code=${err.code ?? 'unknown'}, reason=${err.reason ?? err.message}, server certificate=${this.serverKeySize ?? 'unknown'}-bit`
+    const errorDetail = err.reason && err.reason !== err.message ? `, error=${err.message}` : ''
+    const message = `${messages.MPS_CIRA_TLS_HANDSHAKE_FAILED}: device=${socket.remoteAddress ?? 'unknown'}:${socket.remotePort ?? 'unknown'}, code=${err.code ?? 'unknown'}, reason=${err.reason ?? err.message}, server certificate=${this.serverKeySize ?? 'unknown'}-bit${errorDetail}`
     // a bare TCP connect/close (port scan, load balancer health check) sends no TLS alert and only shows up as ECONNRESET
     if (err.code === 'ECONNRESET') {
       logger.debug(message)
@@ -170,8 +171,10 @@ export class MPSServer {
 
   onTLSConnection = (socket: TLSSocket): void => {
     logger.debug(messages.MPS_NEW_TLS_CONNECTION) // New TLS connection detected
+    const certificate = socket.getCertificate()
+    const keySize = certificate && 'bits' in certificate ? certificate.bits : this.serverKeySize
     logger.info(
-      `${messages.MPS_CIRA_TLS_CONNECTION}: device=${socket.remoteAddress}:${socket.remotePort}, server certificate=${this.serverKeySize ?? 'unknown'}-bit, protocol=${socket.getProtocol() ?? 'unknown'}, cipher=${socket.getCipher()?.name ?? 'unknown'}`
+      `${messages.MPS_CIRA_TLS_CONNECTION}: device=${socket.remoteAddress ?? 'unknown'}:${socket.remotePort ?? 'unknown'}, server certificate=${keySize ?? 'unknown'}-bit, protocol=${socket.getProtocol() ?? 'unknown'}, cipher=${socket.getCipher()?.name ?? 'unknown'}`
     )
     ;(socket as CIRASocket).tag = {
       id: randomBytes(16).toString('hex'),

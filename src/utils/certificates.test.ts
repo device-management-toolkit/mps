@@ -4,7 +4,15 @@
  **********************************************************************/
 
 import { vi, type MockInstance } from 'vitest'
-import { Certificates, CertificateStartupError, getPemKeySize } from './certificates.js'
+import {
+  Certificates,
+  CertificateStartupError,
+  getPemKeySize,
+  getRootKeySize,
+  LEGACY_SUPPORT_CIPHERS,
+  resolveMpsTlsPolicy,
+  SECURE_MPS_CIPHERS
+} from './certificates.js'
 import { type certAndKeyType, type certificatesType } from '../models/Config.js'
 import forge from 'node-forge'
 import { type ISecretManagerService } from '../interfaces/ISecretManagerService.js'
@@ -97,6 +105,61 @@ describe('generateCertificates', () => {
     expect(privateKeyToPemSpy).toHaveBeenCalled()
     expect(issueWebServerCertificateSpy).toHaveBeenCalled()
     expect(generateRootCertificateSpy).toHaveBeenCalled()
+  })
+
+  it('preserves a configured cipher list when generating certificates', () => {
+    const configWithCiphers = {
+      ...configtls12,
+      mps_tls_config: { ...configtls12.mps_tls_config, ciphers: 'ECDHE-RSA-AES128-GCM-SHA256' }
+    }
+    const generator = new Certificates(configWithCiphers as any, secrets)
+    vi.spyOn(generator, 'GenerateRootCertificate').mockReturnValue({})
+    vi.spyOn(generator, 'IssueWebServerCertificate').mockReturnValue({})
+    vi.spyOn(forge.pki, 'certificateToPem').mockReturnValue('certificate')
+    vi.spyOn(forge.pki, 'privateKeyToPem').mockReturnValue('private key')
+    expect(generator.generateCertificates().mps_tls_config.ciphers).toBe(
+      'ECDHE-RSA-AES128-GCM-SHA256:AES128-GCM-SHA256'
+    )
+  })
+
+  describe('resolveMpsTlsPolicy', () => {
+    it('defaults to TLS 1.2 with the strong list ending in the AMT 12 cipher', () => {
+      expect(resolveMpsTlsPolicy({})).toEqual({
+        minVersion: 'TLSv1.2',
+        ciphers: `${SECURE_MPS_CIPHERS}:AES128-GCM-SHA256`
+      })
+    })
+
+    it('uses the strong list unchanged when legacy ciphers are disabled', () => {
+      expect(resolveMpsTlsPolicy({ minVersion: 'TLSv1.2', legacy_compatible_ciphers: false }).ciphers).toBe(
+        SECURE_MPS_CIPHERS
+      )
+    })
+
+    it('keeps the permissive list for an explicit TLS 1.0 minimum', () => {
+      expect(resolveMpsTlsPolicy({ minVersion: 'TLSv1', legacy_compatible_ciphers: false })).toEqual({
+        minVersion: 'TLSv1',
+        ciphers: LEGACY_SUPPORT_CIPHERS
+      })
+    })
+
+    it('does not add the AMT 12 cipher twice', () => {
+      expect(resolveMpsTlsPolicy({ ciphers: 'AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384' }).ciphers).toBe(
+        'AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384'
+      )
+    })
+
+    it('rejects an unknown minVersion', () => {
+      expect(() => resolveMpsTlsPolicy({ minVersion: 'TLSv9' })).toThrow('Invalid MPS TLS minVersion: TLSv9')
+    })
+  })
+
+  describe('getRootKeySize PEM parsing', () => {
+    it('returns quickly for repeated BEGIN markers without an END marker', () => {
+      const started = Date.now()
+      expect(getRootKeySize(undefined, '-----BEGIN CERTIFICATE-----'.repeat(100000))).toBeNull()
+      expect(Date.now() - started).toBeLessThan(1000)
+    })
   })
 
   it('should generate certificates with 3072-bit key size when configured', () => {
