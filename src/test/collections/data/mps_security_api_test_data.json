@@ -54,5 +54,40 @@
     "url": "{{protocol}}://{{host}}/api/v1/devices",
     "verb": "COPY",
     "expected": "404"
+  },
+  {
+    "_TEST_CASE_ORDERBY": "MPS: Rest API- Order devices by host name descending (positive test)",
+    "url": "{{protocol}}://{{host}}/api/v1/devices?$orderby=hostname%20desc",
+    "verb": "GET",
+    "body": "{}",
+    "expected": "200"
+  },
+  {
+    "_TEST_CASE_ORDERBY": "MPS: Rest API- Order devices by guid (positive test)",
+    "url": "{{protocol}}://{{host}}/api/v1/devices?$orderby=guid",
+    "verb": "GET",
+    "body": "{}",
+    "expected": "200"
+  },
+  {
+    "_TEST_CASE_ORDERBY": "MPS: Rest API- Order devices by an unknown field (negative test)",
+    "url": "{{protocol}}://{{host}}/api/v1/devices?$orderby=password",
+    "verb": "GET",
+    "body": "{}",
+    "expected": "400"
+  },
+  {
+    "_TEST_CASE_ORDERBY": "MPS: Rest API- Order devices by an inherited property name (negative test)",
+    "url": "{{protocol}}://{{host}}/api/v1/devices?$orderby=constructor",
+    "verb": "GET",
+    "body": "{}",
+    "expected": "400"
+  },
+  {
+    "_TEST_CASE_ORDERBY": "MPS: Rest API- Order devices in an unknown direction (negative test)",
+    "url": "{{protocol}}://{{host}}/api/v1/devices?$orderby=hostname%20sideways",
+    "verb": "GET",
+    "body": "{}",
+    "expected": "400"
   }
 ]

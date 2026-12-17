@@ -10,6 +10,7 @@ import { type Device } from '../../../models/models.js'
 import { MPSValidationError } from '../../../utils/MPSValidationError.js'
 import { DefaultSkip, DefaultTop } from '../../../utils/constants.js'
 import { Environment } from '../../../utils/Environment.js'
+import { type DeviceOrderBy, deviceOrderBySql } from '../../../utils/deviceOrderBy.js'
 
 // The power state columns are only read when power_state_cache_enabled is on, so a database
 // without them keeps working until the cache is turned on. They are returned as NULL otherwise.
@@ -44,7 +45,12 @@ export class DeviceTable implements IDeviceTable {
    * @description Get all devices from DB
    * @returns {Device[]} returns an array of objects
    */
-  async get(limit: number = DefaultTop, offset: number = DefaultSkip, tenantId = ''): Promise<Device[]> {
+  async get(
+    limit: number = DefaultTop,
+    offset: number = DefaultSkip,
+    tenantId = '',
+    orderBy?: DeviceOrderBy
+  ): Promise<Device[]> {
     const results = await this.db.query<Device>(
       `
     SELECT 
@@ -61,7 +67,7 @@ export class DeviceTable implements IDeviceTable {
       ${powerStateColumns()}
     FROM devices
     WHERE tenantid = $3 
-    ORDER BY guid 
+    ORDER BY ${deviceOrderBySql(orderBy)} 
     LIMIT $1 OFFSET $2`,
       [
         limit,
@@ -175,7 +181,8 @@ export class DeviceTable implements IDeviceTable {
     method: string,
     top: number = DefaultTop,
     skip: number = DefaultSkip,
-    tenantId = ''
+    tenantId = '',
+    orderBy?: DeviceOrderBy
   ): Promise<Device[]> {
     let results
     if (method === 'AND') {
@@ -195,7 +202,7 @@ export class DeviceTable implements IDeviceTable {
         ${powerStateColumns()}
       FROM devices 
       WHERE tags @> $1 and tenantId = $4
-      ORDER BY guid 
+      ORDER BY ${deviceOrderBySql(orderBy)} 
       LIMIT $2 OFFSET $3`,
         [
           tags,
@@ -222,7 +229,7 @@ export class DeviceTable implements IDeviceTable {
         ${powerStateColumns()}
       FROM devices 
       WHERE tags && $1 and tenantId = $4
-      ORDER BY guid 
+      ORDER BY ${deviceOrderBySql(orderBy)} 
       LIMIT $2 OFFSET $3`,
         [
           tags,

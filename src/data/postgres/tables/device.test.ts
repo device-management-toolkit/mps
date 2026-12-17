@@ -415,6 +415,24 @@ describe('device tests', () => {
     )
   })
 
+  test.each([
+    ['get', async () => await deviceTable.get(25, 0, 't1', { field: 'hostname', descending: true })],
+    [
+      'getByTags AND',
+      async () => await deviceTable.getByTags(['acm'], 'AND', 25, 0, 't1', { field: 'hostname', descending: true })
+    ],
+    [
+      'getByTags OR',
+      async () => await deviceTable.getByTags(['acm'], 'OR', 25, 0, 't1', { field: 'hostname', descending: true })
+    ]
+  ])('%s orders by the requested field with a guid tie-break', async (_name, run) => {
+    querySpy.mockResolvedValueOnce({ rows: [], command: '', fields: null, rowCount: 0, oid: 0 })
+    await run()
+    const sql = querySpy.mock.calls[0][0] as string
+    expect(sql).toContain('ORDER BY LOWER(hostname) DESC, guid \n')
+    expect(sql).not.toContain('ORDER BY guid')
+  })
+
   test('should get an array of tag names when tags exist ', async () => {
     querySpy.mockResolvedValueOnce({ rows: ['acm', 'ccm'], command: '', fields: null, rowCount: 1, oid: 0 })
     const tag = await deviceTable.getDistinctTags('4')
