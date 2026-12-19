@@ -4,7 +4,7 @@
  **********************************************************************/
 
 import { vi, type MockInstance } from 'vitest'
-import { type AMT } from '@device-management-toolkit/wsman-messages'
+import { AMT } from '@device-management-toolkit/wsman-messages'
 import { CIRAHandler } from '../../amt/CIRAHandler.js'
 import { DeviceAction } from '../../amt/DeviceAction.js'
 import { HttpHandler } from '../../amt/HttpHandler.js'
@@ -280,6 +280,105 @@ describe('Boot Options', () => {
     expect(result.buffer).toBeInstanceOf(Uint8Array)
     expect(result.paramCount).toBe(2) // URL, SyncRootCA only
     expect(result.buffer.length).toBeGreaterThan(0)
+  })
+
+  it('should assemble and serialize an HTTP boot UEFI parameter array exactly as base64', () => {
+    const bootSetting = {
+      action: 105,
+      bootDetails: {
+        url: 'https://example.com/boot.img',
+        username: '',
+        password: '',
+        enforceSecureBoot: true
+      }
+    }
+    const newData: any = { IDERBootDevice: 0 }
+
+    determineBootDevice(bootSetting, newData)
+
+    const url = Array.from(new TextEncoder().encode('https://example.com/boot.img'))
+    const expected = Array.from(
+      Uint8Array.from([
+        0x86,
+        0x80,
+        0x01,
+        0x00,
+        0x1c,
+        0x00,
+        0x00,
+        0x00,
+        ...url,
+        0x86,
+        0x80,
+        0x14,
+        0x00,
+        0x01,
+        0x00,
+        0x00,
+        0x00,
+        0x01
+      ])
+    )
+
+    expect(newData.UefiBootParametersArray).toEqual(expected)
+    expect(newData.UefiBootNumberOfParams).toBe(2)
+
+    const xml = new AMT.Messages().BootSettingData.Put({
+      UefiBootNumberOfParams: newData.UefiBootNumberOfParams,
+      UefiBootParametersArray: newData.UefiBootParametersArray
+    } as AMT.Models.BootSettingData)
+    expect(xml).toContain(
+      `<h:UefiBootParametersArray>${btoa(String.fromCharCode(...expected))}</h:UefiBootParametersArray>`
+    )
+  })
+
+  it('should assemble and serialize a WinRE boot UEFI parameter array exactly as base64', () => {
+    const bootSetting = {
+      action: 109,
+      bootDetails: {
+        bootPath: 'WinRe.wim',
+        enforceSecureBoot: true
+      }
+    }
+    const newData: any = { IDERBootDevice: 0 }
+
+    determineBootDevice(bootSetting, newData)
+
+    const file = Array.from(new TextEncoder().encode('WinRe.wim'))
+    const expected = Array.from(
+      Uint8Array.from([
+        0x86,
+        0x80,
+        0x02,
+        0x00,
+        0x09,
+        0x00,
+        0x00,
+        0x00,
+        ...file,
+        0x86,
+        0x80,
+        0x03,
+        0x00,
+        0x02,
+        0x00,
+        0x00,
+        0x00,
+        0x09,
+        0x00
+      ])
+    )
+
+    expect(newData.UefiBootParametersArray).toEqual(expected)
+    expect(newData.UefiBootNumberOfParams).toBe(2)
+
+    const xml = new AMT.Messages().BootSettingData.Put({
+      UefiBootNumberOfParams: newData.UefiBootNumberOfParams,
+      UefiBootParametersArray: newData.UefiBootParametersArray
+    } as AMT.Models.BootSettingData)
+    expect(xml).toContain(
+      `<h:UefiBootParametersArray>${btoa(String.fromCharCode(...expected))}</h:UefiBootParametersArray>`
+    )
   })
 
   // Tests for CCM mode EnforceSecureBoot validation
