@@ -237,7 +237,7 @@ export function determineBootDevice(bootSetting: any, newData: any): void {
       const httpBootParams = validateHTTPBootParams(details.url, details.username, details.password)
       setCommonBootProps(newData, details.enforceSecureBoot)
       newData.UefiBootNumberOfParams = httpBootParams.paramCount
-      newData.UefiBootParametersArray = Buffer.from(httpBootParams.buffer).toString('base64')
+      newData.UefiBootParametersArray = Array.from(httpBootParams.buffer)
       break
     }
     case BootActions.WinREBoot:
@@ -247,7 +247,7 @@ export function determineBootDevice(bootSetting: any, newData: any): void {
       const bootParams = validatePBAWinREBootParams(details.bootPath)
       setCommonBootProps(newData, details.enforceSecureBoot)
       newData.UefiBootNumberOfParams = bootParams.paramCount
-      newData.UefiBootParametersArray = Buffer.from(bootParams.buffer).toString('base64')
+      newData.UefiBootParametersArray = Array.from(bootParams.buffer)
       break
     }
     case BootActions.ResetToIDERCDROM:
